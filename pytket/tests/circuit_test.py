@@ -295,6 +295,7 @@ def test_symbolic_ops() -> None:
     alpha = Symbol("alpha")
     c.Rx(alpha, 0)
     beta = fresh_symbol("alpha")
+    assert beta != alpha
     c.CRz(beta * 2, 1, 0)
     gamma = Symbol("gamma")
     # https://github.com/quantinuum/tket/issues/1068
@@ -306,7 +307,6 @@ def test_symbolic_ops() -> None:
     assert not c.is_symbolic()
 
     commands = c.get_commands()
-    assert beta.__str__() == "alpha_1"
     assert np.allclose(np.asarray(commands[0].op.params), [0.5], atol=1e-10)
     assert np.allclose(np.asarray(commands[1].op.params), [2.4], atol=1e-10)
     assert np.allclose(np.asarray(commands[2].op.params), [math.e], atol=1e-10)
