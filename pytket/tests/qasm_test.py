@@ -958,6 +958,42 @@ def test_register_name_check() -> None:
     assert err_msg in str(e2.value)
 
 
+def test_register_broadcast() -> None:
+    # https://github.com/Quantinuum/tket/issues/2277
+    qasm = """
+    OPENQASM 2.0;
+    include "qelib1.inc";
+    gate g a, b { cx a, b; }
+    qreg q[1];
+    qreg r[2];
+    qreg s[2];
+    cx q[0], r;
+    g r, q[0];
+    cx r, s;
+    """
+    c = circuit_from_qasm_str(qasm)
+    cmds = [(cmd.op.type, [str(qb) for qb in cmd.qubits]) for cmd in c]
+    assert cmds == [
+        (OpType.CX, ["q[0]", "r[0]"]),
+        (OpType.CX, ["q[0]", "r[1]"]),
+        (OpType.CustomGate, ["r[0]", "q[0]"]),
+        (OpType.CustomGate, ["r[1]", "q[0]"]),
+        (OpType.CX, ["r[0]", "s[0]"]),
+        (OpType.CX, ["r[1]", "s[1]"]),
+    ]
+
+    qasm_bad = """
+    OPENQASM 2.0;
+    include "qelib1.inc";
+    qreg q[1];
+    qreg r[2];
+    cx q, r;
+    """
+    with pytest.raises(QASMParseError) as e:
+        _ = circuit_from_qasm_str(qasm_bad)
+    assert "Registers of different sizes" in str(e.value)
+
+
 def test_conditional_custom() -> None:
     # https://github.com/quantinuum/tket/issues/1299
     qasm0 = """
