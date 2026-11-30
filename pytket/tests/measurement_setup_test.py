@@ -78,10 +78,13 @@ def test_error_logging(capfd: Any) -> None:
     assert not ms.verify()
     out = capfd.readouterr().out
     assert "[error]" in out
-    logging.set_level(logging.level.critical)
-    assert not ms.verify()
-    out = capfd.readouterr().out
-    assert not out
+    try:
+        logging.set_level(logging.level.critical)
+        assert not ms.verify()
+        out = capfd.readouterr().out
+        assert not out
+    finally:
+        logging.set_level(logging.level.err)
 
 
 def test_serialization() -> None:
