@@ -843,7 +843,7 @@ class _CircuitTransformer(Transformer):
         self._reset_context()
         return cast("dict[str, Any]", super().transform(tree))
 
-    def gdef(self, tree: list) -> None:
+    def _gate_definition(self, tree: list, opaque: bool) -> None:
         child_iter = iter(tree)
         gate = next(child_iter).value
         next_tree = next(child_iter)
@@ -886,6 +886,8 @@ class _CircuitTransformer(Transformer):
             # the later existing_op=all check will make sure it's the same circuit later
             if len(symbols) != N_PARAMS_EXTRA_COMMANDS[optype]:
                 existing_op = False
+            elif opaque:
+                existing_op = True
             else:
                 qubit_args = [
                     Qubit(gate + "q" + str(index), 0) for index in range(len(args))
@@ -899,13 +901,11 @@ class _CircuitTransformer(Transformer):
                     ],
                 )
                 # checks that each command has same string
-                existing_op = all(
+                gate_commands = gate_circ.get_commands()
+                comparison_commands = comparison_circ.get_commands()
+                existing_op = len(gate_commands) == len(comparison_commands) and all(
                     str(g) == str(c)
-                    for g, c in zip(
-                        gate_circ.get_commands(),
-                        comparison_circ.get_commands(),
-                        strict=False,
-                    )
+                    for g, c in zip(gate_commands, comparison_commands, strict=True)
                 )
         if not existing_op:
             gate_circ.symbol_substitution(symbol_map)
@@ -916,7 +916,11 @@ class _CircuitTransformer(Transformer):
                 "name": gate,
             }
 
-    opaq = gdef
+    def gdef(self, tree: list) -> None:
+        self._gate_definition(tree, opaque=False)
+
+    def opaq(self, tree: list) -> None:
+        self._gate_definition(tree, opaque=True)
 
     def oqasm(self, tree: list) -> Any:
         return Discard
