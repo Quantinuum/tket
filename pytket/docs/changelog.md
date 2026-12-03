@@ -20,6 +20,9 @@ Fixes:
 - Fix crashes in `PauliFrameRandomisation` and `UniversalFrameRandomisation`
   when merging frame cycles would create a dependency cycle. Both randomisers
   can still merge compatible cycles, avoiding unnecessary frame combinations.
+- In the QASM parser, apply a gate with a register argument once per register
+  element, repeating single-qubit arguments (e.g. `cx q[0],r;`), instead of
+  only to the first element. Registers of different sizes raise an error.
 
 ## 2.18.5 (October 2026)
 

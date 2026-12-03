@@ -518,8 +518,28 @@ class _CircuitTransformer(Transformer):
             elif optype == "Barrier":
                 op["signature"] = ["Q"] * len(args)
 
-        for arg in zip(*self.unroll_all_args(args), strict=False):
-            yield {"args": list(arg), "op": op}
+        for arg in self._broadcast_args(args, opstr, optoken.line):
+            yield {"args": arg, "op": op}
+
+    def _broadcast_args(
+        self, args: list[Arg], opstr: str, line: int | None
+    ) -> Iterator[list[Any]]:
+        # A gate applied to registers acts once per register element; single
+        # qubit arguments are repeated (OpenQASM 2.0 spec, section 2).
+        unrolled = list(self.unroll_all_args(args))
+        reg_sizes = {
+            len(u) for a, u in zip(args, unrolled, strict=True) if isinstance(a, str)
+        }
+        if len(reg_sizes) > 1:
+            raise QASMParseError(
+                f"Registers of different sizes in arguments to {opstr}.", line
+            )
+        n = reg_sizes.pop() if reg_sizes else 1
+        unrolled = [
+            u if isinstance(a, str) else u * n
+            for a, u in zip(args, unrolled, strict=True)
+        ]
+        return map(list, zip(*unrolled, strict=True))
 
     def gatecall(self, tree: list) -> Iterable[CommandDict]:
         return self.mixedcall(tree)
