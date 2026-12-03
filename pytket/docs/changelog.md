@@ -4,6 +4,9 @@
 
 Fixes:
 
+- A gate definition that reuses the name of a parameterised pytket operation
+  is now only read as that operation when its body matches pytket's definition
+  exactly; empty, shorter or longer bodies are kept as custom gates.
 - Reject negative or oversized integers in `OutcomeArray.from_ints` instead
   of silently corrupting outcomes. Negative widths are also rejected.
 - Preserve qubit and bit identifiers in `ComposePhasePolyBoxes` when gates

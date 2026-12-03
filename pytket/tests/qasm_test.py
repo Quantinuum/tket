@@ -57,7 +57,12 @@ from pytket.qasm.includes.load_includes import (
     _write_decls,
     _write_defs,
 )
-from pytket.qasm.qasm import QASMParseError, QASMUnsupportedError
+from pytket.qasm.qasm import (
+    N_PARAMS_EXTRA_COMMANDS,
+    PARAM_EXTRA_COMMANDS,
+    QASMParseError,
+    QASMUnsupportedError,
+)
 from pytket.transform import Transform
 from pytket.wasm import WasmModuleHandler
 
@@ -1297,6 +1302,95 @@ iswap qr[1],qr[2];"""
         .op.type
         == OpType.CustomGate
     )
+
+
+@pytest.mark.parametrize(
+    "gate_definition, gate_call",
+    [
+        ("gate yyphase(t) a,b { }", "yyphase(0.7) q[0],q[1];"),
+        ("gate fsim(t,p) a,b { }", "fsim(0.7,0.2) q[0],q[1];"),
+    ],
+)
+def test_empty_parameterised_gate_definition(
+    gate_definition: str, gate_call: str
+) -> None:
+    # https://github.com/quantinuum/tket/issues/2276
+    circ = circuit_from_qasm_str(
+        f"""OPENQASM 2.0;
+include "qelib1.inc";
+{gate_definition}
+qreg q[2];
+h q[0];
+{gate_call}
+h q[1];"""
+    )
+
+    assert circ.get_commands()[1].op.type == OpType.CustomGate
+    assert circ.get_statevector() == pytest.approx([0.5] * 4)
+
+
+def test_truncated_existing_gate_definition() -> None:
+    # https://github.com/quantinuum/tket/issues/2276
+    qasm = circuit_to_qasm_str(Circuit(2).YYPhase(0.3, 0, 1))
+    gate_start = qasm.index("gate yyphase")
+    body_start = qasm.index("{\n", gate_start) + len("{\n")
+    first_command_end = qasm.index("\n", body_start) + len("\n")
+    body_end = qasm.index("}\n", first_command_end)
+    truncated_qasm = qasm[:first_command_end] + qasm[body_end:]
+
+    assert (
+        circuit_from_qasm_str(truncated_qasm).get_commands()[0].op.type
+        == OpType.CustomGate
+    )
+
+
+def test_extended_existing_gate_definition() -> None:
+    # https://github.com/quantinuum/tket/issues/2276
+    qasm = circuit_to_qasm_str(Circuit(2).YYPhase(0.3, 0, 1))
+    gate_start = qasm.index("gate yyphase")
+    body_end = qasm.index("}\n", gate_start)
+    extended_qasm = qasm[:body_end] + "x yyphaseq0;\n" + qasm[body_end:]
+
+    assert (
+        circuit_from_qasm_str(extended_qasm).get_commands()[0].op.type
+        == OpType.CustomGate
+    )
+
+
+@pytest.mark.parametrize("optype", PARAM_EXTRA_COMMANDS.values())
+def test_full_existing_gate_definition(optype: OpType) -> None:
+    # https://github.com/quantinuum/tket/issues/2276
+    n_qubits = {
+        OpType.TK2: 2,
+        OpType.ISWAP: 2,
+        OpType.PhasedISWAP: 2,
+        OpType.YYPhase: 2,
+        OpType.XXPhase3: 3,
+        OpType.ESWAP: 2,
+        OpType.FSim: 2,
+    }[optype]
+    params = [0.1 * (i + 1) for i in range(N_PARAMS_EXTRA_COMMANDS[optype])]
+    circ = Circuit(n_qubits)
+    circ.add_gate(optype, params, list(range(n_qubits)))
+
+    assert (
+        circuit_from_qasm_str(circuit_to_qasm_str(circ)).get_commands()[0].op.type
+        == optype
+    )
+
+
+def test_opaque_parameterised_gate_definition() -> None:
+    # https://github.com/quantinuum/tket/issues/2276
+    circ = circuit_from_qasm_str(
+        """OPENQASM 2.0;
+include "qelib1.inc";
+opaque yyphase(t) a,b;
+qreg q[2];
+yyphase(0.7) q[0],q[1];
+"""
+    )
+
+    assert circ.get_commands()[0].op.type == OpType.YYPhase
 
 
 def test_cnx() -> None:
