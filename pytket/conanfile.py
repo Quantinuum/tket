@@ -48,14 +48,16 @@ class pytketRecipe(ConanFile):
         raise FileNotFoundError("TKET_VERSION not found")
 
     def requirements(self):
-        tket_version = self._get_tket_version()
+        tket_reference = os.getenv("TKET_CONAN_REFERENCE")
+        if tket_reference is None:
+            tket_reference = f"tket/{self._get_tket_version()}@tket/stable"
 
         self.requires("gmp/tci-6.3.0@tket/stable")
         self.requires("nlohmann_json/3.12.0")
         self.requires("nanobind/tci-3.1.0@tket/stable")
         self.requires("symengine/tci-0.14.0.3@tket/stable")
         self.requires("tkassert/0.3.6@tket/stable")
-        self.requires(f"tket/{tket_version}@tket/stable")
+        self.requires(tket_reference)
         self.requires("tklog/0.3.5@tket/stable")
         self.requires("tkrng/0.3.5@tket/stable")
         self.requires("tktokenswap/0.3.15@tket/stable")

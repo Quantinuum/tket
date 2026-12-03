@@ -13,11 +13,11 @@ will then be tested on the CI, and on merge to `main` the new version will be
 uploaded. Then it will be possible to update conan requirements to use the new
 version.
 
-A new version of TKET is uploaded to our conan repo with each push to `main`
-that changes the core library. This process is managed by CI workflows. If you
-are making changes only to TKET tests or pytket, you do not need to build TKET
-locally: the right version should be downloaded automatically from the conan
-repo.
+CI publishes shared TKET binaries under Conan `@tket/ci` when the core
+library changes on `main`. pytket CI uses the Conan recipe revision for the C++
+sources in its checkout to download the matching binary. If that binary is
+unavailable, CI builds it from source. Local pytket builds use the stable Conan
+package by default.
 
 ## Code style
 
@@ -77,13 +77,11 @@ An easy way to meet all formatting and linting requirements is to issue `pre-com
 
 ## Version numbers
 
-If you make any changes in `tket/src`, you should bump the version number of
-`tket` in the `TKET_VERSION` file at the root of this repo. This will
-automatically bump the version of `tket` used in `pytket`.
-Follow the "semantic versioning" convention: any backwards-incompatible changes
-to the C++ API require a major version bump; new API features that maintain
-backwards compatibility require a minor version bump; internal improvements and
-bugfixes require a patch version bump.
+Bump `TKET_VERSION` when preparing a TKET release. CI publishes the stable
+`tket` and `tket-c-api` packages when the version bump reaches `main`.
+Choose the bump based on all changes since the previous release. Use a major
+bump for backwards-incompatible C++ API changes, a minor bump for backwards-
+compatible API additions, or a patch bump for internal improvements and fixes.
 
 ## Test coverage
 

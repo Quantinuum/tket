@@ -23,26 +23,24 @@ jobs:
     outputs:
       tket_or_workflow_changed: ${{ steps.filter.outputs.tket_or_workflow }}
       tket_or_c_api_changed: ${{ steps.filter.outputs.tket_or_c_api }}
-      tket_changed: ${{ steps.filter.outputs.tket }}
+      tket_version_changed: ${{ steps.filter.outputs.tket_version }}
       doxyfile_or_workflow_changed: ${{ steps.filter.outputs.doxyfile_or_workflow }}
       pytket_or_workflow_changed: ${{ steps.filter.outputs.pytket_or_workflow }}
       tket_ver: ${{ steps.tket_ver.outputs.tket_ver }}
     steps:
     - uses: actions/checkout@v7
-    - name: Select Python 3.12
-      uses: actions/setup-python@v7
-      with:
-        python-version: '3.12'
     - uses: dorny/paths-filter@v4.0.3
       id: filter
       with:
         base: ${{ github.ref }}
         filters: |
-          tket:
-            - '{tket/src/**,tket/include/**,tket/conanfile.py,tket/CMakeLists.txt,tket/cmake/**,tket/test/**,tket/proptest/**,TKET_VERSION}'
+          tket_version:
+            - 'TKET_VERSION'
           tket_or_workflow:
             - '{tket/src/**,tket/include/**,tket/conanfile.py,tket/CMakeLists.txt,tket/cmake/**,tket/test/**,tket/proptest/**,TKET_VERSION}'
             - '.github/workflows/build_and_test.yml'
+            - '.github/workflows/prepare-tket.py'
+            - 'conan-profiles/**'
           tket_or_c_api:
             - '{tket/src/**,tket/include/**,tket/conanfile.py,tket/CMakeLists.txt,tket/cmake/**,tket/test/**,tket/proptest/**,TKET_VERSION}'
             - '{tket-c-api/src/**,tket-c-api/include/**,tket-c-api/conanfile.py,tket-c-api/CMakeLists.txt}'
@@ -52,28 +50,34 @@ jobs:
           pytket_or_workflow:
             - 'pytket/**'
             - '.github/workflows/build_and_test.yml'
-    - name: Install conan
-      uses: turtlebrowser/get-conan@v1.2
     - name: Read version from file
       id: tket_ver
       run: |
         tket_ver=$(cat TKET_VERSION)
-        echo "tket_ver=${tket_ver}" >> $GITHUB_OUTPUT
-    - name: See if version exists on remote
-      id: test_package_exists
+        echo "tket_ver=${tket_ver}" >> "$GITHUB_OUTPUT"
+    - name: Select Python 3.12 for the release version check
+      if: github.event_name == 'pull_request' && steps.filter.outputs.tket_version == 'true'
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.12'
+    - name: Install conan for the release version check
+      if: github.event_name == 'pull_request' && steps.filter.outputs.tket_version == 'true'
+      uses: turtlebrowser/get-conan@v1.2
+    - name: Check that the new release version is available
+      if: github.event_name == 'pull_request' && steps.filter.outputs.tket_version == 'true'
+      env:
+        TKET_VERSION: ${{ steps.tket_ver.outputs.tket_ver }}
       run: |
         conan remote add tket-libs https://quantinuumsw.jfrog.io/artifactory/api/conan/tket1-libs --index 0
-        tket_package_exists=`conan search -r tket-libs "tket/${{ steps.tket_ver.outputs.tket_ver }}@tket/stable" | grep "not found" > /dev/null 2>&1 && echo false || echo true`
-        tket_c_api_package_exists=`conan search -r tket-libs "tket-c-api/${{ steps.tket_ver.outputs.tket_ver }}@tket/stable" | grep "not found" > /dev/null 2>&1 && echo false || echo true`
-        # Set tket_package_exists to true if either tket or tket-c-api package exists
-        if [[ "${tket_package_exists}" == "true" || "${tket_c_api_package_exists}" == "true" ]]; then
-          echo "tket_package_exists=true" >> $GITHUB_OUTPUT
-        else
-          echo "tket_package_exists=false" >> $GITHUB_OUTPUT
-        fi
-    - name: Check tket version bump
-      if: github.event_name == 'pull_request' && steps.filter.outputs.tket_or_c_api == 'true' && steps.test_package_exists.outputs.tket_package_exists == 'true'
-      run: exit 1
+        for package in tket tket-c-api; do
+          reference="$package/$TKET_VERSION@tket/stable"
+          result=$(conan search "$reference" -r tket-libs --format=json)
+          if ! jq -e '.["tket-libs"] == {}' <<< "$result"; then
+            echo "::error::Could not confirm that $reference is available for a new release."
+            echo "$result"
+            exit 1
+          fi
+        done
 
   check_docs_tket:
     name: Check documentation build
@@ -146,8 +150,8 @@ jobs:
       run: conan create tket -s build_type=Release --user=tket --channel=stable --build=missing -o boost/*:header_only=True -o with_all_tests=True
     - name: Build tket-c-api
       run: conan create tket-c-api -s build_type=Release --user=tket --channel=stable -o boost/*:header_only=True -o tket/*:with_all_tests=True
-    - name: Upload packages
-      if: github.event_name == 'push'
+    - name: Upload release packages
+      if: github.event_name == 'push' && needs.check_changes.outputs.tket_version_changed == 'true'
       run: |
         ccache --set-config namespace=WITHOUT_TESTS
         conan create tket --user=tket --channel=stable -o boost/*:header_only=True
@@ -234,8 +238,8 @@ jobs:
       - name: Export tket-c-api package
         run: |
           conan export-pkg tket-c-api --user=tket --channel=stable -o boost/*:header_only=True -o tket/*:with_all_tests=True -c tools.cmake.cmaketoolchain:generator=Ninja
-      - name: Upload packages
-        if: github.event_name == 'push'
+      - name: Upload release packages
+        if: github.event_name == 'push' && needs.check_changes.outputs.tket_version_changed == 'true'
         run: |
           ccache --set-config namespace=WITHOUT_TESTS
           conan build tket --user=tket --channel=stable -o boost/*:header_only=True
@@ -262,7 +266,7 @@ jobs:
             container: 'manylinux_2_28_aarch64'
             profile: 'linux-armv8-gcc14'
     needs: check_changes
-    if: (needs.check_changes.outputs.tket_or_c_api_changed == 'true') && (github.event_name == 'push')
+    if: github.event_name == 'push' && needs.check_changes.outputs.tket_version_changed == 'true'
     runs-on: ${{ matrix.os }}
     steps:
     - uses: actions/checkout@v7
@@ -310,12 +314,10 @@ jobs:
         ccache --set-config base_dir=${HOME}
         ccache --set-config compiler_check=content
         ccache -p
-    - name: Build tket
-      if: needs.check_changes.outputs.tket_changed == 'true'
-      run: conan create tket --user tket --channel stable --build=missing -o boost/*:header_only=True -o tklog/*:shared=True -o tket/*:shared=True -tf ""
-    - name: Install tket
-      if: needs.check_changes.outputs.tket_changed != 'true'
-      run: conan install --requires tket/${{ needs.check_changes.outputs.tket_ver }}@tket/stable -o boost/*:header_only=True -o tklog/*:shared=True -o tket/*:shared=True
+    - name: Prepare tket
+      run: |
+        tket_reference=$(python .github/workflows/prepare-tket.py)
+        echo "TKET_CONAN_REFERENCE=$tket_reference" >> "$GITHUB_ENV"
     - name: Set up Python (pull request)
       if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
       uses: actions/setup-python@v7
@@ -364,11 +366,19 @@ jobs:
       with:
         name: pytket_test_coverage
         path: pytket/tests/htmlcov
-    - name: Upload package
-      if: github.event_name == 'push' && needs.check_changes.outputs.tket_changed == 'true'
+    - name: Upload shared tket package
+      if: github.event_name == 'push' && needs.check_changes.outputs.tket_or_workflow_changed == 'true'
+      env:
+        ARTIFACTORY_USER: ${{ secrets.JFROG_ARTIFACTORY_USER_3 }}
+        ARTIFACTORY_TOKEN: ${{ secrets.JFROG_ARTIFACTORY_TOKEN_3 }}
+        TKET_VERSION_CHANGED: ${{ needs.check_changes.outputs.tket_version_changed }}
       run: |
-        conan remote login -p ${{ secrets.JFROG_ARTIFACTORY_TOKEN_3 }} tket-libs ${{ secrets.JFROG_ARTIFACTORY_USER_3 }}
-        conan upload tket/${{ needs.check_changes.outputs.tket_ver }}@tket/stable -r=tket-libs
+        conan remote login -p "$ARTIFACTORY_TOKEN" tket-libs "$ARTIFACTORY_USER"
+        conan upload "$TKET_CONAN_REFERENCE" -r=tket-libs --confirm
+        if [[ "$TKET_VERSION_CHANGED" == "true" ]]; then
+          release_reference=$(python .github/workflows/prepare-tket.py --channel=stable)
+          conan upload "$release_reference" -r=tket-libs --confirm
+        fi
 
   build_test_pytket_macos:
     name: Build and test pytket (macos)
@@ -403,12 +413,10 @@ jobs:
         ccache --set-config base_dir=${HOME}
         ccache --set-config compiler_check=content
         ccache -p
-    - name: Build tket
-      if: needs.check_changes.outputs.tket_changed == 'true'
-      run: conan create tket --user tket --channel stable --build=missing -o boost/*:header_only=True -o tklog/*:shared=True -o tket/*:shared=True -tf ""
-    - name: Install tket
-      if: needs.check_changes.outputs.tket_changed != 'true'
-      run: conan install --requires tket/${{ needs.check_changes.outputs.tket_ver }}@tket/stable -o boost/*:header_only=True -o tklog/*:shared=True -o tket/*:shared=True
+    - name: Prepare tket
+      run: |
+        tket_reference=$(python .github/workflows/prepare-tket.py)
+        echo "TKET_CONAN_REFERENCE=$tket_reference" >> "$GITHUB_ENV"
     - name: Set up Python (pull request)
       if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
       uses: actions/setup-python@v7
@@ -454,11 +462,19 @@ jobs:
         ./stub_generation/regenerate_stubs
         git diff --exit-code pytket/_tket && echo "Stub generation is deterministic" || exit 1  # regression check for https://github.com/Quantinuum/tket/issues/2203
         python -m mypy --config-file=mypy.ini --no-incremental -p pytket -p tests
-    - name: Upload package
-      if: github.event_name == 'push' && needs.check_changes.outputs.tket_changed == 'true'
+    - name: Upload shared tket package
+      if: github.event_name == 'push' && needs.check_changes.outputs.tket_or_workflow_changed == 'true'
+      env:
+        ARTIFACTORY_USER: ${{ secrets.JFROG_ARTIFACTORY_USER_3 }}
+        ARTIFACTORY_TOKEN: ${{ secrets.JFROG_ARTIFACTORY_TOKEN_3 }}
+        TKET_VERSION_CHANGED: ${{ needs.check_changes.outputs.tket_version_changed }}
       run: |
-        conan remote login -p ${{ secrets.JFROG_ARTIFACTORY_TOKEN_3 }} tket-libs ${{ secrets.JFROG_ARTIFACTORY_USER_3 }}
-        conan upload tket/${{ needs.check_changes.outputs.tket_ver }}@tket/stable -r=tket-libs
+        conan remote login -p "$ARTIFACTORY_TOKEN" tket-libs "$ARTIFACTORY_USER"
+        conan upload "$TKET_CONAN_REFERENCE" -r=tket-libs --confirm
+        if [[ "$TKET_VERSION_CHANGED" == "true" ]]; then
+          release_reference=$(python .github/workflows/prepare-tket.py --channel=stable)
+          conan upload "$release_reference" -r=tket-libs --confirm
+        fi
 
   build_test_pytket_windows:
     name: Build and test pytket (windows)
@@ -526,21 +542,13 @@ jobs:
         # strip off the initial "  path to executable: "
         b=${a:22}
         echo "ccache_path=${b}" >> $GITHUB_OUTPUT
-    - name: Build tket
-      if: needs.check_changes.outputs.tket_changed == 'true'
+    - name: Prepare tket
+      shell: bash
       env:
         TKET_VSGEN_CCACHE_EXE: ${{ steps.ccache-path.outputs.ccache_path }}
       run: |
-        conan build tket --user tket --channel stable --build=missing -o boost/*:header_only=True -o tklog/*:shared=True -o tket/*:shared=True
-    - name: Export tket package
-      if: needs.check_changes.outputs.tket_changed == 'true'
-      env:
-        TKET_VSGEN_CCACHE_EXE: ${{ steps.ccache-path.outputs.ccache_path }}
-      run: |
-        conan export-pkg tket --user tket --channel stable -o boost/*:header_only=True -o tklog/*:shared=True -o tket/*:shared=True -tf ""
-    - name: Install tket
-      if: needs.check_changes.outputs.tket_changed != 'true'
-      run: conan install --requires tket/${{ needs.check_changes.outputs.tket_ver }}@tket/stable -o boost/*:header_only=True -o tklog/*:shared=True -o tket/*:shared=True
+        tket_reference=$(python .github/workflows/prepare-tket.py)
+        echo "TKET_CONAN_REFERENCE=$tket_reference" >> "$GITHUB_ENV"
     - name: Set up Python 3.10
       if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
       uses: actions/setup-python@v7
@@ -571,11 +579,21 @@ jobs:
         cd pytket/tests
         pip install -r requirements.txt
         pytest --ignore=simulator/
-    - name: Upload package
-      if: github.event_name == 'push' && needs.check_changes.outputs.tket_changed == 'true'
+    - name: Upload shared tket package
+      if: github.event_name == 'push' && needs.check_changes.outputs.tket_or_workflow_changed == 'true'
+      shell: bash
+      env:
+        ARTIFACTORY_USER: ${{ secrets.JFROG_ARTIFACTORY_USER_3 }}
+        ARTIFACTORY_TOKEN: ${{ secrets.JFROG_ARTIFACTORY_TOKEN_3 }}
+        TKET_VERSION_CHANGED: ${{ needs.check_changes.outputs.tket_version_changed }}
+        TKET_VSGEN_CCACHE_EXE: ${{ steps.ccache-path.outputs.ccache_path }}
       run: |
-        conan remote login -p ${{ secrets.JFROG_ARTIFACTORY_TOKEN_3 }} tket-libs ${{ secrets.JFROG_ARTIFACTORY_USER_3 }}
-        conan upload tket/${{ needs.check_changes.outputs.tket_ver }}@tket/stable -r=tket-libs
+        conan remote login -p "$ARTIFACTORY_TOKEN" tket-libs "$ARTIFACTORY_USER"
+        conan upload "$TKET_CONAN_REFERENCE" -r=tket-libs --confirm
+        if [[ "$TKET_VERSION_CHANGED" == "true" ]]; then
+          release_reference=$(python .github/workflows/prepare-tket.py --channel=stable)
+          conan upload "$release_reference" -r=tket-libs --confirm
+        fi
     - name: ccache stats
       run: |
         ccache -s  #show stats
