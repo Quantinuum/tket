@@ -23,6 +23,9 @@ Fixes:
 - In the QASM parser, apply a gate with a register argument once per register
   element, repeating single-qubit arguments (e.g. `cx q[0],r;`), instead of
   only to the first element. Registers of different sizes raise an error.
+- In the QASM parser, read a gate that the program defines itself as a custom
+  gate even when it is named `sleep`, `orderN` or `groupN`. Only the opaque
+  declarations of these names (as in `hqslib1_dev.inc`) are read as barriers.
 
 ## 2.18.5 (October 2026)
 
