@@ -40,6 +40,10 @@ Fixes:
 - Make `DelayMeasures` stop before any gate that depends on the measurement
   result.
 - Make `CliffordPushThroughMeasures` keep the correct qubit mapping.
+- In the QASM parser, give `**` in gate parameters higher precedence than
+  `*`, `/`, `+`, `-` and unary minus, and make it right-associative.
+  Previously `rz(2*a**2)` was read as `(2*a)**2`, so circuits with symbolic
+  powers did not round-trip through QASM.
 
 ## 2.18.5 (October 2026)
 
