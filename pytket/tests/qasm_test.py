@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import base64
+import math
 import re
 from io import StringIO
 from pathlib import Path
@@ -1530,3 +1531,26 @@ if(tk_SCRATCH_BIT[0]==1) x q[0];
 if(r==1) y q[0];
 """
     )
+
+
+@pytest.mark.parametrize(
+    "expr",
+    ["2*2**2", "1+1**2", "3*0.5**2", "2**3**2", "-2**2", "2**-1", "(1+1)**2", "2**2*3"],
+)
+def test_param_power_precedence(expr: str) -> None:
+    # `**` binds tighter than `*`, `+` and unary `-`, and is right-associative.
+    qasm = f'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[1];\nrz({expr}) q[0];\n'
+    c = circuit_from_qasm_str(qasm)
+    param = c.get_commands()[0].op.params[0]
+    # Rz angles are stored in half-turns, modulo 4.
+    diff = (float(param) - eval(expr) / math.pi) % 4
+    assert min(diff, 4 - diff) == pytest.approx(0, abs=1e-9)
+
+
+def test_symbolic_param_power_roundtrip() -> None:
+    a = fresh_symbol("a")
+    c = Circuit(1)
+    c.Rz(2 * a**2, 0)
+    c1 = circuit_from_qasm_str(circuit_to_qasm_str(c))
+    param = c1.get_commands()[0].op.params[0]
+    assert float(param.subs(a, 0.5)) == pytest.approx(0.5)
