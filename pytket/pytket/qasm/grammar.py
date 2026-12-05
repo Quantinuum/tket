@@ -76,9 +76,7 @@ _atom_exp: "(" _exp ")"
 cce_call: ARG exp_args
 _atom: _arg | _iarg | INT
 
-_par_exp: par_pow | _par_add_exp
-
-par_pow: _par_exp "**" _par_add_exp
+_par_exp: _par_add_exp
 
 _par_add_exp: par_add | par_sub | _par_prod_exp
 par_add: _par_add_exp "+" _par_prod_exp
@@ -88,8 +86,11 @@ _par_prod_exp: par_mul | par_div | _par_neg_exp
 par_mul: _par_prod_exp "*" _par_neg_exp
 par_div: _par_prod_exp "/" _par_neg_exp
 
-_par_neg_exp: par_neg | _par_atom_exp
+_par_neg_exp: par_neg | _par_pow_exp
 par_neg: "-" _par_neg_exp
+
+_par_pow_exp: par_pow | _par_atom_exp
+par_pow: _par_atom_exp "**" _par_neg_exp
 
 _par_atom_exp: "(" _par_exp ")"
     | sin | cos | tan | ln | sqrt
