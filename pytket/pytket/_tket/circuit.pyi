@@ -1010,7 +1010,7 @@ class Circuit:
         """
         Append an instance of a :py:class:`~.CustomGateDef` to the circuit.
 
-        :param def: The custom gate definition
+        :param definition: The custom gate definition
         :param params: List of parameters to instantiate the gate with, in halfturns
         :param qubits: The qubits to append the box to
         :return: the new :py:class:`~.Circuit`
@@ -1504,7 +1504,7 @@ class Circuit:
         :return: the new :py:class:`~.Circuit`
         """
 
-    def measure_register(self, arg0: pytket._tket.unit_id.QubitRegister, arg1: str, /) -> Circuit:
+    def measure_register(self, qreg: pytket._tket.unit_id.QubitRegister, creg_name: str) -> Circuit:
         """
         Appends a measure gate to all qubits in the given register, storing the results in the given classical register with matching indices.The classical register will be created if it doesn't exist.
 

@@ -23,6 +23,13 @@ Fixes:
 - In the QASM parser, apply a gate with a register argument once per register
   element, repeating single-qubit arguments (e.g. `cx q[0],r;`), instead of
   only to the first element. Registers of different sizes raise an error.
+- Name the arguments of `Circuit.measure_register` (`qreg`, `creg_name`) and
+  `FrameRandomisation` (`cycletypes`, `frametypes`, `conjugates`) so they can
+  be passed by keyword, as documented.
+- Fix docstrings whose parameter names didn't match the signature
+  (`Circuit.add_custom_gate`, `term_sequence`, `circuit_to_qasm_str`,
+  `OutcomeArray`, `OutcomeArray.from_dict`, `Graph.save_DAG`,
+  `Graph.save_qubit_graph`).
 
 ## 2.18.5 (October 2026)
 

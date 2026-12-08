@@ -37,10 +37,6 @@ class OutcomeArray(np.ndarray):
 
     Bitwise outcomes are compressed into unsigned 8-bit integers, each
     representing up to 8 qubit measurements. Each row is a repeat measurement.
-
-    :param width: Number of bit entries stored, less than or equal to the bit
-        capacity of the array.
-    :param n_outcomes: Number of outcomes stored.
     """
 
     def __new__(cls, input_array: npt.ArrayLike, width: int) -> OutcomeArray:
@@ -194,7 +190,7 @@ class OutcomeArray(np.ndarray):
         """Create an OutcomeArray from JSON serializable dictionary (as created by
         `to_dict`).
 
-        :param dict: Dictionary representation of OutcomeArray.
+        :param ar_dict: Dictionary representation of OutcomeArray.
         :return: Instance of OutcomeArray
         """
         return OutcomeArray(

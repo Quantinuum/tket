@@ -140,7 +140,7 @@ def term_sequence(strings: Sequence[pytket._tket.pauli.QubitPauliString], strat:
     """
     Takes in a list of QubitPauliString objects and partitions them into mutually commuting sets according to some PauliPartitionStrat, then sequences in an arbitrary order.
 
-    :param tensors: A list of `QubitPauliString` objects to be sequenced. Assumes that each Pauli tensor is unique, and does not combine equivalent tensors.
+    :param strings: A list of `QubitPauliString` objects to be sequenced. Assumes that each Pauli tensor is unique, and does not combine equivalent tensors.
     :param strat: The `PauliPartitionStrat` to use. Defaults to `CommutingSets`.
     :param method: The `GraphColourMethod` to use.
     :return: a list of lists of :py:class:`~.QubitPauliString` s

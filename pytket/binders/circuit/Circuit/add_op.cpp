@@ -1069,7 +1069,7 @@ void init_circuit_add_op(nb::class_<Circuit> &c) {
                 var_sequence_to_var_vecs(qubits), kwargs);
           },
           "Append an instance of a :py:class:`~.CustomGateDef` to the "
-          "circuit.\n\n:param def: The custom gate "
+          "circuit.\n\n:param definition: The custom gate "
           "definition\n:param params: List of parameters to "
           "instantiate the gate with, in halfturns\n:param qubits: "
           "The qubits to append the box to"
@@ -1655,7 +1655,8 @@ void init_circuit_add_op(nb::class_<Circuit> &c) {
           "The classical register will be created if it doesn't exist."
           "\n\n:param qreg: the QubitRegister to be measured"
           "\n:param creg_name: the name of the BitRegister to store the results"
-          "\n:return: the new :py:class:`~.Circuit`")
+          "\n:return: the new :py:class:`~.Circuit`",
+          nb::arg("qreg"), nb::arg("creg_name"))
       .def(
           "Phase",
           [](Circuit *circ, const Expr &angle, const nb::kwargs &kwargs) {
