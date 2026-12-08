@@ -86,7 +86,8 @@ NB_MODULE(tailoring, m) {
           "\n:param conjugates: A map from cycle OpType, to a map "
           "between Frame OptypeVector giving the required change to "
           "output frame OpType to preserve Unitary from given input "
-          "frame OpType.")
+          "frame OpType.",
+          nb::arg("cycletypes"), nb::arg("frametypes"), nb::arg("conjugates"))
       .def(
           "get_all_circuits", &FrameRandomisation::get_all_circuits,
           "For given circuit, finds all Cycles, finds all frames for "

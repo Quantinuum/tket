@@ -273,8 +273,8 @@ class Graph:
         The actual filename will be "<name>.<fmt>". A wide range of formats is
         supported. See https://graphviz.org/doc/info/output.html.
 
-        :param      name:   Prefix of file name
-        :param      fmt:    File format, e.g. "pdf", "png", ...
+        :param name: Prefix of file name
+        :param fmt: File format, e.g. "pdf", "png", ...
         """
         G = self.get_DAG()
         G.render(name, cleanup=True, format=fmt, quiet=True)
@@ -349,8 +349,8 @@ class Graph:
         The actual filename will be "<name>.<fmt>". A wide range of formats is
         supported. See https://graphviz.org/doc/info/output.html.
 
-        :param      name:   Prefix of file name
-        :param      fmt:    File format, e.g. "pdf", "png", ...
+        :param name: Prefix of file name
+        :param fmt: File format, e.g. "pdf", "png", ...
         """
         G = self.get_qubit_graph()
         G.render(name, cleanup=True, format=fmt, quiet=True)

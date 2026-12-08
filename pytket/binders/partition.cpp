@@ -206,7 +206,7 @@ NB_MODULE(partition, m) {
       "Takes in a list of QubitPauliString objects and partitions them "
       "into mutually commuting sets according to some PauliPartitionStrat, "
       "then sequences in an arbitrary order."
-      "\n\n:param tensors: A list of `QubitPauliString` objects to be "
+      "\n\n:param strings: A list of `QubitPauliString` objects to be "
       "sequenced. Assumes that each Pauli tensor is unique, and does not "
       "combine equivalent tensors."
       "\n:param strat: The `PauliPartitionStrat` to use. Defaults to "
