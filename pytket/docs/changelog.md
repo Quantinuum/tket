@@ -23,6 +23,10 @@ Fixes:
 - In the QASM parser, apply a gate with a register argument once per register
   element, repeating single-qubit arguments (e.g. `cx q[0],r;`), instead of
   only to the first element. Registers of different sizes raise an error.
+- In the QASM parser, give `**` in gate parameters higher precedence than
+  `*`, `/`, `+`, `-` and unary minus, and make it right-associative.
+  Previously `rz(2*a**2)` was read as `(2*a)**2`, so circuits with symbolic
+  powers did not round-trip through QASM.
 
 ## 2.18.5 (October 2026)
 
