@@ -1214,7 +1214,6 @@ def circuit_to_qasm_str(
 
     :param circ: pytket circuit
     :param header: qasm header (default "qelib1")
-    :param output_file: path to output qasm file
     :param include_gate_defs: optional set of gates to include
     :param maxwidth: maximum allowed width of classical registers (default 32)
     :return: qasm string

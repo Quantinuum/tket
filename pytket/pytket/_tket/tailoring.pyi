@@ -11,7 +11,7 @@ class FrameRandomisation:
     The base FrameRandomisation class. FrameRandomisation finds subcircuits (cycles) of a given circuit comprised of gates with OpType only from a specified set of OpType, and wires gates into the boundary (frame) of these cycles. Input frame gates are sampled from another set of OpType, and output frame gates deduced such that the circuit unitary doesn't change, achieved by computing the action of cycle gates on frame gates.
     """
 
-    def __init__(self, arg0: Set[pytket._tket.circuit.OpType], arg1: Set[pytket._tket.circuit.OpType], arg2: Mapping[pytket._tket.circuit.OpType, Mapping[tuple, tuple]], /) -> None:
+    def __init__(self, cycletypes: Set[pytket._tket.circuit.OpType], frametypes: Set[pytket._tket.circuit.OpType], conjugates: Mapping[pytket._tket.circuit.OpType, Mapping[tuple, tuple]]) -> None:
         """
         Constructor for FrameRandomisation.
 

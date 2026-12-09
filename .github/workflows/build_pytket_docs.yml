@@ -21,6 +21,7 @@ jobs:
           pytket_or_workflow:
             - 'pytket/**'
             - '.github/workflows/build_pytket_docs.yml'
+            - '.github/workflows/prepare-tket.py'
 
   build_pytket_and_test_sphinx_docs:
     name: Build and test pytket (ubuntu)
@@ -62,8 +63,10 @@ jobs:
         ccache --set-config base_dir=${HOME}
         ccache --set-config compiler_check=content
         ccache -p
-    - name: Install tket
-      run: conan create tket --user=tket --channel=stable --build=missing -o "boost/*":header_only=True -o "tklog/*":shared=True -o "tket/*":shared=True -tf ""
+    - name: Prepare tket
+      run: |
+        tket_reference=$(python .github/workflows/prepare-tket.py)
+        echo "TKET_CONAN_REFERENCE=$tket_reference" >> "$GITHUB_ENV"
     - name: Set up Python (pull request)
       uses: actions/setup-python@v7
       with:
