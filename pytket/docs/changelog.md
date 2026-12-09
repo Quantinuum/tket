@@ -30,6 +30,9 @@ Fixes:
   (`Circuit.add_custom_gate`, `term_sequence`, `circuit_to_qasm_str`,
   `OutcomeArray`, `OutcomeArray.from_dict`, `Graph.save_DAG`,
   `Graph.save_qubit_graph`).
+- In the QASM parser, read a gate that the program defines itself as a custom
+  gate even when it is named `sleep`, `orderN` or `groupN`. Only the opaque
+  declarations of these names (as in `hqslib1_dev.inc`) are read as barriers.
 
 ## 2.18.5 (October 2026)
 
