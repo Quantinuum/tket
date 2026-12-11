@@ -14,6 +14,7 @@
 
 #include <boost/range/join.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <symengine/symengine_exception.h>
 
 #include "CircuitsForTesting.hpp"
 #include "testutil.hpp"
@@ -108,6 +109,37 @@ SCENARIO("Test Op serialization") {
         Expr(0.3), Expr("a"), Expr((2 * 3. / 4 - 1)),
         Expr(-0.3 + (3.4 * Expr(SymEngine::sin(Expr("d") - 2.3))))};
     check_cases(e_tests);
+  }
+}
+
+SCENARIO("Test bare-symbol expression fallback") {
+  // Regression test for issue #1444: to_json writes symbol names verbatim
+  // (e.g. "a[0]"), but SymEngine's tokenizer rejects '[' inside identifiers,
+  // so from_json failed to re-read what to_json had just written.
+  GIVEN("Expressions holding symbol names the parser cannot re-read") {
+    const std::vector<Expr> bracketed = {
+        Expr(SymEngine::symbol("a[0]")), Expr(SymEngine::symbol("q[1][2]")),
+        Expr(SymEngine::symbol("x_0[3]"))};
+    check_cases(bracketed);
+  }
+  GIVEN("Round trips are idempotent") {
+    const nlohmann::json j = Expr(SymEngine::symbol("a[0]"));
+    CHECK(j.get<Expr>() == Expr(SymEngine::symbol("a[0]")));
+    CHECK(nlohmann::json(j.get<Expr>()) == j);
+  }
+  GIVEN("Parseable expressions are unaffected") {
+    CHECK(nlohmann::json("x+y").get<Expr>() == Expr("x+y"));
+    CHECK(nlohmann::json("2").get<Expr>() == Expr(2));
+    CHECK(nlohmann::json("a").get<Expr>() == Expr(SymEngine::symbol("a")));
+  }
+  GIVEN("The fallback does not weaken error reporting") {
+    // Strings that are neither parseable nor bare symbol names still throw.
+    nlohmann::json j_op = "a[0]+";
+    REQUIRE_THROWS_AS(j_op.get<Expr>(), SymEngine::ParseError);
+    nlohmann::json j_space = "x y";
+    REQUIRE_THROWS_AS(j_space.get<Expr>(), SymEngine::ParseError);
+    nlohmann::json j_empty_index = "a[]";
+    REQUIRE_THROWS_AS(j_empty_index.get<Expr>(), SymEngine::ParseError);
   }
 }
 
