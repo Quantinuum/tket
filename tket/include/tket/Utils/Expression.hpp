@@ -23,7 +23,10 @@
 #include <symengine/expression.h>
 #include <symengine/functions.h>
 #include <symengine/integer.h>
+#include <symengine/symengine_exception.h>
 #include <symengine/visitor.h>
+
+#include <cctype>
 
 #include <map>
 #include <optional>
@@ -67,8 +70,58 @@ struct adl_serializer<tket::Expr> {
     j = e_->__str__();
   }
 
+  // True iff `s` is a single symbol name that SymEngine's parser cannot
+  // re-read, but a Symbol can hold exactly: identifier bytes (letters, '_',
+  // digits after the first byte, and any non-ASCII byte, matching the
+  // parser's identifier rules) optionally followed by decimal `[digits]`
+  // index suffixes, with no operators, whitespace, or other structure.
+  // Such names are accepted because `to_json` writes symbol names verbatim
+  // (e.g. "a[0]", "q[1][2]"), so `from_json` must be able to re-read what
+  // `to_json` has just written. See issue #1444.
+  static bool is_bare_symbol_name(const std::string& s) {
+    if (s.empty()) return false;
+    const auto is_name_byte = [](unsigned char c) {
+      return c >= 0x80 || c == '_' || std::isalnum(c) != 0;
+    };
+    const unsigned char first = static_cast<unsigned char>(s[0]);
+    if (!is_name_byte(first) || std::isdigit(first) != 0) return false;
+    bool in_index = false;
+    bool digit_seen = false;
+    for (std::size_t i = 1; i < s.size(); ++i) {
+      const unsigned char c = static_cast<unsigned char>(s[i]);
+      if (in_index) {
+        if (std::isdigit(c) != 0) {
+          digit_seen = true;
+        } else if (c == ']' && digit_seen) {
+          in_index = false;
+        } else {
+          return false;
+        }
+      } else if (is_name_byte(c)) {
+        continue;
+      } else if (c == '[') {
+        in_index = true;
+        digit_seen = false;
+      } else {
+        return false;
+      }
+    }
+    return !in_index;
+  }
+
   static void from_json(const json& j, tket::Expr& exp) {
-    exp = j.get<std::string>();
+    const std::string s = j.get<std::string>();
+    try {
+      exp = tket::Expr(s);
+    } catch (const SymEngine::ParseError&) {
+      // The string form of an Expression is not always re-parseable:
+      // SymEngine's tokenizer rejects '[' inside identifiers, while Symbol
+      // accepts such names. Fall back to constructing the symbol directly
+      // (mirroring adl_serializer<tket::Sym>::from_json) rather than
+      // failing to deserialize what to_json has just written.
+      if (!is_bare_symbol_name(s)) throw;
+      exp = tket::Expr(SymEngine::symbol(s));
+    }
   }
 };
 
