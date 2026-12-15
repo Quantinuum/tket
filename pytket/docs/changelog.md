@@ -4,6 +4,10 @@
 
 Fixes:
 
+- Link pytket and libtket with the default two-level namespace on macOS
+  instead of `-flat_namespace`. Importing `tket` before pytket no longer
+  crashes, because pytket's tket and SymEngine symbols can no longer resolve
+  into the copies inside `libtket-c-api.dylib` (#2267).
 - A gate definition that reuses the name of a parameterised pytket operation
   is now only read as that operation when its body matches pytket's definition
   exactly; empty, shorter or longer bodies are kept as custom gates.
