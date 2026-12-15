@@ -1,6 +1,9 @@
 prepare:
     cp -R pytket-docs-theming/_static .
     cp pytket-docs-theming/conf.py .
+    printf '%s\n' '' \
+        '# IOPscience can return HTTP 403 to CI runners after this DOI redirects.' \
+        'linkcheck_ignore.append(r"^https://doi\.org/10\.1088/2058-9565/ab8e92$")' >> conf.py
 
 install: prepare
     uv sync
