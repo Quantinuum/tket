@@ -30,6 +30,7 @@
 #include "tket/OpType/OpType.hpp"
 #include "tket/Utils/Constants.hpp"
 #include "tket/Utils/CosSinDecomposition.hpp"
+#include "tket/Utils/MatrixAnalysis.hpp"
 #include "tket/Utils/UnitID.hpp"
 
 namespace tket {
@@ -440,6 +441,17 @@ Circuit three_qubit_synthesis(const Eigen::MatrixXcd &U) {
 
   std::optional<Circuit> c_special = special_3q_synth(U);
   if (c_special) return *c_special;
+
+  // A block-diagonal unitary is already a multiplexor on qubit 0. The
+  // combined norm bounds the error from dropping the off-diagonal blocks.
+  const double off_diagonal_norm_squared =
+      U.topRightCorner<4, 4>().squaredNorm() +
+      U.bottomLeftCorner<4, 4>().squaredNorm();
+  if (off_diagonal_norm_squared <= EPS * EPS && is_unitary(U)) {
+    return two_qubit_plex(
+               U.topLeftCorner<4, 4>(), U.bottomRightCorner<4, 4>(), false)
+        .first;
+  }
 
   auto [l0, l1, r0, r1, c, s] = CS_decomp(U);
   auto [R_circ, z0] = two_qubit_plex(r0, r1, true);

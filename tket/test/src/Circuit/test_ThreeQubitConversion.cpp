@@ -22,7 +22,9 @@
 #include "tket/Circuit/Simulation/CircuitSimulator.hpp"
 #include "tket/Circuit/ThreeQubitConversion.hpp"
 #include "tket/OpType/OpType.hpp"
+#include "tket/Transformations/BasicOptimisation.hpp"
 #include "tket/Transformations/Decomposition.hpp"
+#include "tket/Transformations/OptimisationPass.hpp"
 #include "tket/Transformations/ThreeQubitSquash.hpp"
 #include "tket/Transformations/Transform.hpp"
 #include "tket/Utils/UnitID.hpp"
@@ -513,6 +515,33 @@ SCENARIO("Three-qubit squash") {
     c.add_op<unsigned>(OpType::Ry, 2 * Expr(a), {1});
     c.add_op<unsigned>(OpType::CX, {1, 0});
     CHECK(Transforms::three_qubit_squash().apply(c));
+  }
+}
+
+TEST_CASE("Three-qubit CX optimisation is insensitive to SWAP operand order") {
+  for (unsigned first : {0u, 2u}) {
+    CAPTURE(first);
+    Circuit input(3);
+    input.add_op<unsigned>(OpType::CCX, {0, 2, 1});
+    input.add_op<unsigned>(OpType::SWAP, {first, 2 - first});
+    input.add_op<unsigned>(OpType::CSWAP, {0, 1, 2});
+    const Eigen::MatrixXcd unitary = tket_sim::get_unitary(input);
+
+    Circuit optimised = input;
+    Transforms::full_peephole_optimise().apply(optimised);
+    CHECK(optimised.count_gates(OpType::CX) == 8);
+    CHECK(unitary.isApprox(tket_sim::get_unitary(optimised)));
+
+    // Run the CX peephole pipeline up to three-qubit squash, then serialise.
+    (Transforms::remove_redundancies() >> Transforms::synthesise_tket() >>
+     Transforms::two_qubit_squash(false) >> Transforms::clifford_simp() >>
+     Transforms::synthesise_tket() >> Transforms::two_qubit_squash(true))
+        .apply(input);
+    const nlohmann::json serialised = input;
+    Circuit restored = serialised.get<Circuit>();
+    Transforms::three_qubit_squash().apply(restored);
+    CHECK(restored.count_gates(OpType::CX) == 8);
+    CHECK(unitary.isApprox(tket_sim::get_unitary(restored)));
   }
 }
 
