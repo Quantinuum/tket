@@ -137,9 +137,10 @@ jobs:
         mkdir -p ~/texmf/tex/latex
         wget http://mirrors.ctan.org/graphics/pgf/contrib/quantikz/tikzlibraryquantikz.code.tex -P ~/texmf/tex/latex
     - name: ccache
-      uses: hendrikmuhs/ccache-action@v1.2
+      uses: hendrikmuhs/ccache-action@v1.2.23
       with:
         key: tket-static-${{ matrix.os }}
+        install: ${{ runner.os == 'macOS' && runner.arch == 'X64' && 'binary' || 'detect' }}
     - name: further ccache config
       run: |
         ccache --set-config base_dir=${HOME}
@@ -405,9 +406,10 @@ jobs:
         cp ${PROFILE_PATH} ${DEFAULT_PROFILE_PATH}
         conan remote add tket-libs https://quantinuumsw.jfrog.io/artifactory/api/conan/tket1-libs --index 0
     - name: ccache
-      uses: hendrikmuhs/ccache-action@v1.2
+      uses: hendrikmuhs/ccache-action@v1.2.23
       with:
         key: tket-dynamic-macos
+        install: ${{ runner.os == 'macOS' && runner.arch == 'X64' && 'binary' || 'detect' }}
     - name: further ccache config
       run: |
         ccache --set-config base_dir=${HOME}
