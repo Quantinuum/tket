@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.18.6 (December 2026)
 
 Fixes:
 
@@ -34,6 +34,12 @@ Fixes:
   (`Circuit.add_custom_gate`, `term_sequence`, `circuit_to_qasm_str`,
   `OutcomeArray`, `OutcomeArray.from_dict`, `Graph.save_DAG`,
   `Graph.save_qubit_graph`).
+- Fix segfault on MacOS arising from certain import orders.
+- Fix numerical instability in three-qubit synthesis causing suboptimal
+  decompositions for some circuits.
+- Make `DelayMeasures` stop before any gate that depends on the measurement
+  result.
+- Make `CliffordPushThroughMeasures` keep the correct qubit mapping.
 
 ## 2.18.5 (October 2026)
 
