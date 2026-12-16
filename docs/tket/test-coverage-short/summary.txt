@@ -1,4 +1,4 @@
-lines: 89.7% (30355 out of 33858)
+lines: 89.6% (30358 out of 33864)
 functions: 80.3% (2896 out of 3606)
-branches: 50.2% (39751 out of 79108)
+branches: 50.2% (39765 out of 79136)
 calls: 0.0% (0 out of 0)
