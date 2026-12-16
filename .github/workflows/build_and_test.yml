@@ -71,8 +71,11 @@ jobs:
         conan remote add tket-libs https://quantinuumsw.jfrog.io/artifactory/api/conan/tket1-libs --index 0
         for package in tket tket-c-api; do
           reference="$package/$TKET_VERSION@tket/stable"
-          result=$(conan search "$reference" -r tket-libs --format=json)
-          if ! jq -e '.["tket-libs"] == {}' <<< "$result"; then
+          # A wildcard search returns an empty result when no recipes match.
+          result=$(conan search "$package/$TKET_VERSION*@tket/stable" -r tket-libs --format=json)
+          if ! jq -e --arg reference "$reference" '
+            .["tket-libs"] | objects | ((has("error") or has($reference)) | not)
+          ' <<< "$result"; then
             echo "::error::Could not confirm that $reference is available for a new release."
             echo "$result"
             exit 1
