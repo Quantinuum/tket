@@ -334,5 +334,74 @@ SCENARIO(
   }
 }
 
+SCENARIO(
+    "Transforms::remove_redundancies removes Z-basis gates that commute "
+    "through to a measurement") {
+  GIVEN("A Z on the control of a CX before measurement (issue #2265)") {
+    Circuit circ(2, 2);
+    circ.add_op<unsigned>(OpType::Z, {0});
+    circ.add_op<unsigned>(OpType::CX, {0, 1});
+    circ.add_measure(0, 0);
+    circ.add_measure(1, 1);
+    Circuit expected(2, 2);
+    expected.add_op<unsigned>(OpType::CX, {0, 1});
+    expected.add_measure(0, 0);
+    expected.add_measure(1, 1);
+    REQUIRE(Transforms::remove_redundancies().apply(circ));
+    REQUIRE(circ.circuit_equality(expected));
+  }
+  GIVEN("A CZ whose qubits reach measurements through CX controls") {
+    Circuit circ(4, 2);
+    circ.add_op<unsigned>(OpType::H, {0});
+    circ.add_op<unsigned>(OpType::H, {1});
+    circ.add_op<unsigned>(OpType::CZ, {0, 1});
+    circ.add_op<unsigned>(OpType::CX, {0, 2});
+    circ.add_op<unsigned>(OpType::Rz, 0.3, {1});
+    circ.add_op<unsigned>(OpType::CX, {1, 3});
+    circ.add_measure(0, 0);
+    circ.add_measure(1, 1);
+    REQUIRE(Transforms::remove_redundancies().apply(circ));
+    // CZ and Rz are removed; the Hs and CXs stay.
+    CHECK(circ.n_gates() == 6);
+    CHECK(circ.count_gates(OpType::CZ) == 0);
+    CHECK(circ.count_gates(OpType::Rz) == 0);
+  }
+  GIVEN("A Z that passes a CX control and then reaches the output") {
+    Circuit circ(2, 1);
+    circ.add_op<unsigned>(OpType::Z, {0});
+    circ.add_op<unsigned>(OpType::CX, {0, 1});
+    circ.add_measure(1, 0);
+    REQUIRE_FALSE(Transforms::remove_redundancies().apply(circ));
+    CHECK(circ.n_gates() == 3);
+  }
+  GIVEN("A Z on the target of a CX before measurement") {
+    Circuit circ(2, 2);
+    circ.add_op<unsigned>(OpType::Z, {1});
+    circ.add_op<unsigned>(OpType::CX, {0, 1});
+    circ.add_measure(0, 0);
+    circ.add_measure(1, 1);
+    REQUIRE_FALSE(Transforms::remove_redundancies().apply(circ));
+    CHECK(circ.n_gates() == 4);
+  }
+  GIVEN("A Z separated from the measurement by a barrier") {
+    Circuit circ(2, 2);
+    circ.add_op<unsigned>(OpType::Z, {0});
+    circ.add_op<unsigned>(OpType::CX, {0, 1});
+    circ.add_barrier(std::vector<unsigned>{0});
+    circ.add_measure(0, 0);
+    circ.add_measure(1, 1);
+    REQUIRE_FALSE(Transforms::remove_redundancies().apply(circ));
+    CHECK(circ.count_gates(OpType::Z) == 1);
+  }
+  GIVEN("A Z separated from the measurement by a conditional gate") {
+    Circuit circ(2, 2);
+    circ.add_op<unsigned>(OpType::Z, {0});
+    circ.add_conditional_gate<unsigned>(OpType::CX, {}, {0, 1}, {1}, 1);
+    circ.add_measure(0, 0);
+    REQUIRE_FALSE(Transforms::remove_redundancies().apply(circ));
+    CHECK(circ.count_gates(OpType::Z) == 1);
+  }
+}
+
 }  // namespace test_RedundancyRemoval
 }  // namespace tket

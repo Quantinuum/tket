@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Features:
+
+- `RemoveRedundancies` now also removes a gate that commutes with Z before a
+  Z-basis measurement when gates that commute with Z on that qubit (such as
+  the control of a CX) sit between it and the measurement (#2265).
+
 ## 2.18.6 (December 2026)
 
 Fixes:
