@@ -19,6 +19,7 @@ from io import StringIO
 from pathlib import Path
 
 import pytest
+from sympy import Expr
 
 from pytket._tket.unit_id import _TEMP_BIT_NAME, _TEMP_BIT_REG_BASE
 from pytket.circuit import (
@@ -1535,7 +1536,21 @@ if(r==1) y q[0];
 
 @pytest.mark.parametrize(
     "expr",
-    ["2*2**2", "1+1**2", "3*0.5**2", "2**3**2", "-2**2", "2**-1", "(1+1)**2", "2**2*3"],
+    [
+        "2*2**2",
+        "1+1**2",
+        "3*0.5**2",
+        "2**3**2",
+        "-2**2",
+        "2**-1",
+        "(1+1)**2",
+        "2**2*3",
+        "(-0.5)**2**2",
+        "-0.5**2",
+        "(-2)**3",
+        "2*-0.5**2",
+        "1.5e-1**2",
+    ],
 )
 def test_param_power_precedence(expr: str) -> None:
     # `**` binds tighter than `*`, `+` and unary `-`, and is right-associative.
@@ -1553,4 +1568,5 @@ def test_symbolic_param_power_roundtrip() -> None:
     c.Rz(2 * a**2, 0)
     c1 = circuit_from_qasm_str(circuit_to_qasm_str(c))
     param = c1.get_commands()[0].op.params[0]
+    assert isinstance(param, Expr)
     assert float(param.subs(a, 0.5)) == pytest.approx(0.5)

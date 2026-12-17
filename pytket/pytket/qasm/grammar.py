@@ -115,13 +115,13 @@ _arg: ARG
 _iarg: IARG
 _marg: (ARG|IARG)
 _bwarg: "[" INT "]"
-?snum: SIGNED_NUMBER
+?snum: NUMBER
 ?pint: INT
 ARG: CNAME
 IARG: ARG ("[" INT "]")
 
 COMMENT: "//" /[^\n]/*
-%import common (WS, DECIMAL, INT, SIGNED_NUMBER, CNAME)
+%import common (WS, DECIMAL, INT, NUMBER, CNAME)
 %ignore WS
 %ignore COMMENT
 """
