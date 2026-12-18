@@ -205,7 +205,8 @@ def _tensor_from_basic_diagram(diag: ZXDiagram) -> np.ndarray:
     else:
         # Scalar
         result = np.asarray(res_ten)
-    return result * scalar
+    # Multiplying a zero-dimensional array can produce a NumPy scalar.
+    return np.asarray(result * scalar)
 
 
 def tensor_from_quantum_diagram(diag: ZXDiagram) -> np.ndarray:
