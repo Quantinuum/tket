@@ -560,6 +560,35 @@ cu1(0.8*pi) q[0],q[1];\nsleep(1,2) q[3];\n"""
     assert input_qasm == result_circ_qasm
 
 
+@pytest.mark.parametrize("name", ["sleep", "order2", "group2"])
+def test_user_gate_named_like_opaque_barrier(name: str) -> None:
+    # https://github.com/quantinuum/tket/issues/2275
+    c = circuit_from_qasm_str(
+        f"""OPENQASM 2.0;
+include "qelib1.inc";
+gate {name} a {{ x a; }}
+qreg q[2];
+h q[0];
+{name} q[1];
+cx q[0],q[1];
+"""
+    )
+    cmds = c.get_commands()
+    assert cmds[1].op.type == OpType.CustomGate
+    assert cmds[1].op.get_name() == name
+    assert c.get_statevector() == pytest.approx([0, 0.5**0.5, 0.5**0.5, 0])
+    # an opaque declaration in the program is still read as a barrier
+    c = circuit_from_qasm_str(
+        f"""OPENQASM 2.0;
+include "qelib1.inc";
+opaque {name} a;
+qreg q[1];
+{name} q[0];
+"""
+    )
+    assert c.get_commands()[0].op.type == OpType.Barrier
+
+
 @pytest.mark.parametrize("fi", _get_files())
 def test_include_loading(fi: Path) -> None:
     # If this test fails, you may have updated

@@ -321,6 +321,8 @@ class _CircuitTransformer(Transformer):
         self.q_registers: dict[str, int] = {}
         self.c_registers: dict[str, int] = {}
         self.gate_dict: dict[str, dict] = {}
+        # gates defined with a body in this program (as opposed to the include)
+        self.defined_gates: set[str] = set()
         self.wasm: WasmModuleHandler | None = None
         self.include = ""
         self.return_gate_dict = return_gate_dict
@@ -339,6 +341,7 @@ class _CircuitTransformer(Transformer):
         self.q_registers = {}
         self.c_registers = {}
         self.gate_dict = {}
+        self.defined_gates = set()
         self.include = ""
         if reset_wasm:
             self.wasm = None
@@ -477,13 +480,17 @@ class _CircuitTransformer(Transformer):
 
         args = list(args)
 
-        if opstr in treat_as_barrier:
+        # A gate defined in the program is a custom gate, even if its name is
+        # one of the opaque barrier gates declared in hqslib1_dev.inc.
+        as_barrier = opstr in treat_as_barrier and opstr not in self.defined_gates
+
+        if as_barrier:
             params = [f"{par}" for par in pars]
         else:
             params = [f"({par})/pi" for par in pars]
         if opstr in self.gate_dict:
             op: dict[str, Any] = {}
-            if opstr in treat_as_barrier:
+            if as_barrier:
                 op["type"] = "Barrier"
                 param_sorted = ",".join(params)
 
@@ -936,6 +943,11 @@ class _CircuitTransformer(Transformer):
                 "name": gate,
             }
 
+        if opaque:
+            self.defined_gates.discard(gate)
+        else:
+            self.defined_gates.add(gate)
+
     def gdef(self, tree: list) -> None:
         self._gate_definition(tree, opaque=False)
 
@@ -947,7 +959,9 @@ class _CircuitTransformer(Transformer):
 
     def incl(self, tree: list[Token]) -> None:
         self.include = str(tree[0].value).split(".")[0]
-        self.gate_dict.update(_load_include_module(self.include, True, False))
+        include_gates = _load_include_module(self.include, True, False)
+        self.gate_dict.update(include_gates)
+        self.defined_gates.difference_update(include_gates)
 
     def prog(self, tree: Iterable) -> dict[str, Any]:
         outdict: dict[str, Any] = {

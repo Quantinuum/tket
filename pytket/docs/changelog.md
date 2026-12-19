@@ -40,6 +40,9 @@ Fixes:
 - Make `DelayMeasures` stop before any gate that depends on the measurement
   result.
 - Make `CliffordPushThroughMeasures` keep the correct qubit mapping.
+- In the QASM parser, read a gate that the program defines itself as a custom
+  gate even when it is named `sleep`, `orderN` or `groupN`. Only the opaque
+  declarations of these names (as in `hqslib1_dev.inc`) are read as barriers.
 
 ## 2.18.5 (October 2026)
 
