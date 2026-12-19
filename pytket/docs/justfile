@@ -1,5 +1,6 @@
 prepare:
     cp -R pytket-docs-theming/_static .
+    cp -R static/* _static/
     cp pytket-docs-theming/conf.py .
     printf '%s\n' '' \
         '# IOPscience can return HTTP 403 to CI runners after this DOI redirects.' \
