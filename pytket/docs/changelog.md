@@ -1,9 +1,13 @@
 # Changelog
 
-## Unreleased
+## 2.18.6 (December 2026)
 
 Fixes:
 
+- Link pytket and libtket with the default two-level namespace on macOS
+  instead of `-flat_namespace`. Importing `tket` before pytket no longer
+  crashes, because pytket's tket and SymEngine symbols can no longer resolve
+  into the copies inside `libtket-c-api.dylib` (#2267).
 - A gate definition that reuses the name of a parameterised pytket operation
   is now only read as that operation when its body matches pytket's definition
   exactly; empty, shorter or longer bodies are kept as custom gates.
@@ -30,6 +34,12 @@ Fixes:
   (`Circuit.add_custom_gate`, `term_sequence`, `circuit_to_qasm_str`,
   `OutcomeArray`, `OutcomeArray.from_dict`, `Graph.save_DAG`,
   `Graph.save_qubit_graph`).
+- Fix segfault on MacOS arising from certain import orders.
+- Fix numerical instability in three-qubit synthesis causing suboptimal
+  decompositions for some circuits.
+- Make `DelayMeasures` stop before any gate that depends on the measurement
+  result.
+- Make `CliffordPushThroughMeasures` keep the correct qubit mapping.
 - In the QASM parser, read a gate that the program defines itself as a custom
   gate even when it is named `sleep`, `orderN` or `groupN`. Only the opaque
   declarations of these names (as in `hqslib1_dev.inc`) are read as barriers.
