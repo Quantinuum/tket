@@ -12,7 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <utility>
 #include <vector>
 
 #include "../testutil.hpp"
@@ -52,6 +54,38 @@ SCENARIO("xyx decomposition") {
     circ1.add_op<unsigned>(OpType::Ry, b1, {0});
     circ1.add_op<unsigned>(OpType::Rx, c1, {0});
     REQUIRE(test_unitary_comparison(circ, circ1));
+  }
+}
+
+SCENARIO("pqp decomposition with very small coefficients") {
+  const std::vector<std::pair<OpType, OpType>> axes = {
+      {OpType::Rx, OpType::Ry}, {OpType::Ry, OpType::Rx},
+      {OpType::Ry, OpType::Rz}, {OpType::Rz, OpType::Ry},
+      {OpType::Rz, OpType::Rx}, {OpType::Rx, OpType::Rz},
+  };
+  // Each of these rotations has two coefficients of order 1e-10 or less.
+  const std::vector<std::array<double, 3>> angles = {
+      {0.01, 1 + 1e-10, 0.5},
+      {0.5, 1 + 1e-10, 0.01},
+      {2e-11, 0.6, 1.},
+      {1., 0.6, 2e-11},
+  };
+  for (const auto &[p, q] : axes) {
+    for (const auto &[a, b, c] : angles) {
+      Rotation r(q, a);
+      r.apply(Rotation(p, b));
+      r.apply(Rotation(q, c));
+      const auto [a1, b1, c1] = r.to_pqp(p, q);
+      Circuit circ(1);
+      circ.add_op<unsigned>(q, a, {0});
+      circ.add_op<unsigned>(p, b, {0});
+      circ.add_op<unsigned>(q, c, {0});
+      Circuit circ1(1);
+      circ1.add_op<unsigned>(p, a1, {0});
+      circ1.add_op<unsigned>(q, b1, {0});
+      circ1.add_op<unsigned>(p, c1, {0});
+      REQUIRE(test_unitary_comparison(circ, circ1));
+    }
   }
 }
 

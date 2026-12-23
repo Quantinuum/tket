@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Fixes:
+
+- Fix a numerical error in single-qubit squashing (e.g. in `SquashTK1` and
+  `FullPeepholeOptimise`) that could change the unitary when an angle was very
+  close, but not equal, to a multiple of π (#2304).
+
 ## 2.18.6 (December 2026)
 
 Fixes:

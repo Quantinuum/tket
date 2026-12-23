@@ -691,6 +691,18 @@ SCENARIO("Testing general 1qb squash") {
     REQUIRE(test_equiv_val(op2->get_params()[0], -0.528));
   }
 
+  GIVEN("Circuit with a tiny angle next to a small one") {
+    // https://github.com/Quantinuum/tket/issues/2304
+    Circuit circ(1);
+    circ.add_op<unsigned>(OpType::Ry, 1e-2, {0});
+    circ.add_op<unsigned>(OpType::Rz, 1e-10, {0});
+    circ.add_op<unsigned>(OpType::H, {0});
+    Circuit copy = circ;
+    REQUIRE(Transforms::squash_1qb_to_tk1().apply(circ));
+    REQUIRE(circ.count_gates(OpType::TK1) == 1);
+    REQUIRE(test_unitary_comparison(circ, copy));
+  }
+
   GIVEN("commuting non-compatible conditionals") {
     Circuit circ(2, 1);
     circ.add_op<unsigned>(OpType::CX, {0, 1});
