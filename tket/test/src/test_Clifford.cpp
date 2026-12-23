@@ -720,6 +720,33 @@ SCENARIO("Test Clifford matching plays well with commuting gates") {
 }
 
 SCENARIO("Testing full clifford_simp") {
+  GIVEN("A CX followed by a Hadamard on its control") {
+    Circuit original(2);
+    original.add_op<unsigned>(OpType::CX, {0, 1});
+    original.add_op<unsigned>(OpType::H, {0});
+
+    for (const auto& transform :
+         {Transforms::clifford_simp(), Transforms::full_peephole_optimise()}) {
+      Circuit circ = original;
+      REQUIRE(transform.apply(circ));
+      REQUIRE(circ.n_gates() == 2);
+      REQUIRE(circ.count_gates(OpType::CX) == 1);
+      REQUIRE(circ.count_gates(OpType::TK1) == 1);
+      REQUIRE(test_unitary_comparison(original, circ));
+    }
+  }
+  GIVEN("Phase gates that can merge across a CX") {
+    Circuit original(2);
+    original.add_op<unsigned>(OpType::S, {0});
+    original.add_op<unsigned>(OpType::CX, {0, 1});
+    original.add_op<unsigned>(OpType::S, {0});
+
+    Circuit circ = original;
+    REQUIRE(Transforms::clifford_simp().apply(circ));
+    REQUIRE(circ.n_gates() == 2);
+    REQUIRE(circ.count_gates(OpType::CX) == 1);
+    REQUIRE(test_unitary_comparison(original, circ));
+  }
   GIVEN("A UCCSD example") {
     auto circ = CircuitsForTesting::get().uccsd;
     const StateVector s0 = tket_sim::get_statevector(circ);

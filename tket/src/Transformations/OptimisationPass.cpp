@@ -68,11 +68,25 @@ Transform clifford_simp(bool allow_swaps, OpType target_2qb_gate) {
   if (target_2qb_gate != OpType::CX && target_2qb_gate != OpType::TK2) {
     throw std::invalid_argument("Invalid target 2-qubit gate");
   }
+  const Transform sweep = singleq_clifford_sweep();
+  const Transform squash = squash_1qb_to_tk1();
+  const Transform sweep_and_squash([=](Circuit &circ) {
+    Circuit unswept = circ;
+    if (!sweep.apply(circ)) return squash.apply(circ);
+
+    // The sweep can split a single-qubit gate across a CX. Compare after
+    // squashing, when any benefit from merging the moved gates is visible.
+    squash.apply(circ);
+    const bool squashed = squash.apply(unswept);
+    if (circ.n_gates() <= unswept.n_gates()) return true;
+    circ = unswept;
+    return squashed;
+  });
   return decompose_cliffords_std(target_2qb_gate == OpType::CX) >>
          clifford_reduction(allow_swaps) >>
          (target_2qb_gate == OpType::CX ? decompose_multi_qubits_CX()
                                         : decompose_multi_qubits_TK2()) >>
-         singleq_clifford_sweep() >> squash_1qb_to_tk1();
+         sweep_and_squash;
 }
 
 Transform synthesise_tk() {
