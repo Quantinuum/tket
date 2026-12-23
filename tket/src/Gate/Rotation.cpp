@@ -143,16 +143,24 @@ static std::tuple<Expr, Expr, Expr> xyx_angles_from_coeffs(
   // Finally, note that u must be well-defined because we have already dealt
   // with all cases where s = 0.
   TKET_ASSERT(!s_zero);
-  if (approx_0(SymEngine::expand(i * j + s * k))) {
-    Expr u = expr_div(i, s);
+  // If the coefficients are numbers, ij +/- sk = 0 holds only approximately.
+  // An error e there changes k by e/s if we take u = i/s, and i by e/j if we
+  // take u = -/+ k/j. So divide by the larger of s and j, and factorize only
+  // if the resulting change is negligible.
+  const std::optional<double> s_val = eval_expr(s), j_val = eval_expr(j);
+  const bool numeric = s_val && j_val;
+  const bool use_j = numeric && std::abs(*j_val) > std::abs(*s_val);
+  const double tol = numeric ? EPS * std::abs(use_j ? *j_val : *s_val) : EPS;
+  if (approx_0(SymEngine::expand(i * j + s * k), tol)) {
+    Expr u = use_j ? expr_div(-k, j) : expr_div(i, s);
     if (SymEngine::free_symbols(u).empty()) {
       Expr a = SymEngine::atan(u);
       Expr q = 2 * atan2_bypi(j, s);
       Expr two_a_by_pi = SymEngine::div(2 * a, SymEngine::pi);
       return std::tuple<Expr, Expr, Expr>(two_a_by_pi, q, 0);
     }
-  } else if (approx_0(SymEngine::expand(i * j - s * k))) {
-    Expr u = expr_div(i, s);
+  } else if (approx_0(SymEngine::expand(i * j - s * k), tol)) {
+    Expr u = use_j ? expr_div(k, j) : expr_div(i, s);
     if (SymEngine::free_symbols(u).empty()) {
       Expr a = SymEngine::atan(u);
       Expr q = 2 * atan2_bypi(j, s);
