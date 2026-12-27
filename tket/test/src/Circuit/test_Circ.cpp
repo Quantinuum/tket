@@ -12,9 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <algorithm>
 #include <boost/graph/graph_traits.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
 #include <memory>
+#include <random>
 #include <sstream>
 #include <unsupported/Eigen/MatrixFunctions>
 #include <vector>
@@ -3633,6 +3637,136 @@ SCENARIO("Finding subcircuits") {
         c.get_subcircuits([](Op_ptr op) { return op->is_clifford(); });
     REQUIRE(subcircuits.size() == 2);
     CHECK(subcircuits[0].size() + subcircuits[1].size() == 15);
+  }
+  GIVEN("A circuit where a merged subcircuit can be merged with earlier ones") {
+    Circuit c(4);
+    c.add_op<unsigned>(OpType::CX, {1, 3});
+    c.add_op<unsigned>(OpType::CX, {0, 2});
+    c.add_op<unsigned>(OpType::CX, {2, 1});
+    c.add_op<unsigned>(OpType::CX, {0, 3});
+    c.add_op<unsigned>(OpType::CX, {1, 3});
+    std::vector<VertexSet> subcircuits =
+        c.get_subcircuits([](Op_ptr op) { return op->is_clifford(); });
+    REQUIRE(subcircuits.size() == 1);
+    CHECK(subcircuits[0].size() == 5);
+  }
+  GIVEN("A bit that is read and then overwritten") {
+    // The X gate must come before the measurement, but there is no edge between
+    // them. So the gates before the X gate and the one after the measurement
+    // are not a convex subcircuit.
+    Circuit c(4, 1);
+    Vertex cx0 = c.add_op<unsigned>(OpType::CX, {3, 1});
+    Vertex cx1 = c.add_op<unsigned>(OpType::CX, {1, 2});
+    c.add_conditional_gate<unsigned>(OpType::X, {}, {1}, {0}, 1);
+    c.add_measure(0, 0);
+    Vertex cx2 = c.add_op<unsigned>(OpType::CX, {3, 0});
+
+    VertexSet expected0{cx0, cx1};
+    VertexSet expected1{cx2};
+
+    std::vector<VertexSet> subcircuits =
+        c.get_subcircuits([](Op_ptr op) { return op->is_clifford(); });
+    REQUIRE(subcircuits.size() == 2);
+    CHECK(subcircuits[0] == expected1);
+    CHECK(subcircuits[1] == expected0);
+  }
+  GIVEN("A measurement that overwrites a bit that it reads") {
+    // The measurement must not count as its own predecessor or successor.
+    Circuit c(2, 1);
+    Vertex cx = c.add_op<unsigned>(OpType::CX, {0, 1});
+    Vertex measure =
+        c.add_conditional_gate<unsigned>(OpType::Measure, {}, {0, 0}, {0}, 1);
+
+    std::vector<VertexSet> subcircuits = c.get_subcircuits([](Op_ptr op) {
+      return op->get_type() == OpType::CX ||
+             op->get_type() == OpType::Conditional;
+    });
+    REQUIRE(subcircuits.size() == 1);
+    CHECK(subcircuits[0] == VertexSet{cx, measure});
+  }
+  GIVEN("A barrier that is after a read of a bit") {
+    // Here the vertex that comes after the read is in a subcircuit itself.
+    Circuit c(2, 1);
+    Vertex cx0 = c.add_op<unsigned>(OpType::CX, {0, 1});
+    c.add_conditional_gate<unsigned>(OpType::X, {}, {0}, {0}, 1);
+    Vertex barrier =
+        c.add_barrier(std::vector<unsigned>{1}, std::vector<unsigned>{0});
+
+    std::vector<VertexSet> subcircuits =
+        c.get_subcircuits([](Op_ptr op) { return op->is_clifford(); });
+    REQUIRE(subcircuits.size() == 2);
+    CHECK(subcircuits[0] == VertexSet{cx0});
+    CHECK(subcircuits[1] == VertexSet{barrier});
+  }
+  GIVEN("Random circuits") {
+    // Compare with a direct implementation of the greedy algorithm: repeatedly
+    // merge the first pair whose union is connected and convex, and move the
+    // union to the end.
+    const unsigned seed = GENERATE(range(0u, 10u));
+    std::mt19937 rng(seed);
+    const unsigned n = 5;
+    Circuit c(n);
+    for (unsigned i = 0; i < 40; i++) {
+      const unsigned a = rng() % n;
+      const unsigned b = (a + 1 + rng() % (n - 1)) % n;
+      c.add_op<unsigned>(rng() % 2 ? OpType::CX : OpType::CZ, {a, b});
+      c.add_op<unsigned>(rng() % 2 ? OpType::T : OpType::S, {b});
+    }
+    const std::vector<Vertex> ordered = c.vertices_in_order();
+    const auto is_connected = [&c](const VertexSet& A, const VertexSet& B) {
+      return std::any_of(A.begin(), A.end(), [&](const Vertex& v) {
+        const VertexVec succs = c.get_successors(v);
+        const VertexVec preds = c.get_predecessors(v);
+        const auto is_in_B = [&B](const Vertex& w) { return B.contains(w); };
+        return std::any_of(succs.begin(), succs.end(), is_in_B) ||
+               std::any_of(preds.begin(), preds.end(), is_in_B);
+      });
+    };
+    const auto is_convex = [&](const VertexSet& A) {
+      VertexSet outside_future;
+      for (const Vertex& v : ordered) {
+        for (const Vertex& u : c.get_predecessors(v)) {
+          if (outside_future.contains(u) || (A.contains(u) && !A.contains(v))) {
+            if (A.contains(v)) return false;
+            outside_future.insert(v);
+          }
+        }
+      }
+      return true;
+    };
+    std::vector<VertexSet> expected;
+    BGL_FORALL_VERTICES(v, c.dag, DAG) {
+      if (c.get_Op_ptr_from_Vertex(v)->is_clifford()) expected.push_back({v});
+    }
+    const auto merge_first_pair = [&]() {
+      for (std::size_t i = 0; i < expected.size(); i++) {
+        for (std::size_t j = i + 1; j < expected.size(); j++) {
+          VertexSet both = expected[i];
+          both.insert(expected[j].begin(), expected[j].end());
+          if (is_connected(expected[i], expected[j]) && is_convex(both)) {
+            expected.erase(expected.begin() + j);
+            expected.erase(expected.begin() + i);
+            expected.push_back(both);
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+    while (merge_first_pair()) {
+    }
+    const std::vector<VertexSet> subcircuits =
+        c.get_subcircuits([](Op_ptr op) { return op->is_clifford(); });
+    CHECK(subcircuits == expected);
+
+    const std::vector<Subcircuit> made = c.make_subcircuits(subcircuits);
+    REQUIRE(made.size() == subcircuits.size());
+    for (std::size_t i = 0; i < made.size(); i++) {
+      const Subcircuit single = c.make_subcircuit(subcircuits[i]);
+      CHECK(made[i].verts == single.verts);
+      CHECK(made[i].in_hole == single.in_hole);
+      CHECK(made[i].out_hole == single.out_hole);
+    }
   }
 }
 

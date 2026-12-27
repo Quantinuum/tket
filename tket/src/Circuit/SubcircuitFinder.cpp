@@ -13,11 +13,14 @@
 // limitations under the License.
 
 #include <algorithm>
-#include <boost/graph/transitive_closure.hpp>
+#include <boost/dynamic_bitset.hpp>
+#include <boost/graph/adjacency_list.hpp>
+#include <boost/graph/topological_sort.hpp>
 #include <cstddef>
 #include <iterator>
 #include <optional>
-#include <tkassert/Assert.hpp>
+#include <set>
+#include <utility>
 #include <vector>
 
 #include "tket/Circuit/Circuit.hpp"
@@ -26,215 +29,222 @@
 
 namespace tket {
 
-// Representation of a connected convex subcircuit.
-typedef struct {
-  VertexSet verts;  // all vertices in the subcircuit
-  VertexSet preds;  // all predecessors of vertices in the subcircuit that are
-                    // not themselves in it
-  VertexSet succs;  // all successors of vertices in the subcircuit that are not
-                    // themselves in it
-} subcircuit_info_t;
-
-// Test whether the union of two connected convex subcircuits is connected.
-static bool union_is_connected(
-    const subcircuit_info_t &subcircuit_info0,
-    const subcircuit_info_t &subcircuit_info1) {
-  const VertexSet &verts0 = subcircuit_info0.verts;
-  const VertexSet &verts1 = subcircuit_info1.verts;
-  for (const Vertex &v : subcircuit_info0.succs) {
-    if (verts1.contains(v)) {
-      return true;
-    }
-  }
-  for (const Vertex &v : subcircuit_info1.succs) {
-    if (verts0.contains(v)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-static VertexSet set_diff(const VertexSet &A, const VertexSet &B) {
-  VertexSet C;
-  for (const Vertex &v : A) {
-    if (!B.contains(v)) {
-      C.insert(v);
-    }
-  }
-  return C;
-}
-
-// Return the union of two disjoint convex connected subcircuits, assuming that
-// the union is convex and connected.
-static subcircuit_info_t convex_union(
-    const subcircuit_info_t &subcircuit_info0,
-    const subcircuit_info_t &subcircuit_info1) {
-  const VertexSet &verts0 = subcircuit_info0.verts;
-  const VertexSet &preds0 = subcircuit_info0.preds;
-  const VertexSet &succs0 = subcircuit_info0.succs;
-  const VertexSet &verts1 = subcircuit_info1.verts;
-  const VertexSet &preds1 = subcircuit_info1.preds;
-  const VertexSet &succs1 = subcircuit_info1.succs;
-
-  // verts = verts0 ∪ verts1
-  VertexSet verts = verts0;
-  verts.insert(verts1.begin(), verts1.end());
-
-  // preds = (preds0 ∪ preds1) ∖ verts
-  VertexSet preds01 = preds0;
-  preds01.insert(preds1.begin(), preds1.end());
-  VertexSet preds = set_diff(preds01, verts);
-
-  // succs = (succs0 ∪ succs1) ∖ verts
-  VertexSet succs01 = succs0;
-  succs01.insert(succs1.begin(), succs1.end());
-  VertexSet succs = set_diff(succs01, verts);
-
-  return {verts, preds, succs};
-}
-
-static std::set<std::pair<Vertex, Vertex>> order_relations(
-    Circuit *circ /*const*/) {
-  // Put the vertices in reverse topological order:
-  VertexVec verts;
-  boost::topological_sort(circ->dag, std::back_inserter(verts));
-  // Construct a map v --> {all vertices in the future of v}:
-  std::map<Vertex, VertexSet> futures;
-  for (const Vertex &v : verts) {
-    VertexSet v_futures = {v};
-    for (const Vertex &w : circ->get_successors(v)) {
-      const VertexSet &w_futures = futures[w];
-      v_futures.insert(w_futures.begin(), w_futures.end());
-    }
-    futures[v] = v_futures;
-  }
-  // Construct the set of order relations:
-  std::set<std::pair<Vertex, Vertex>> rels;
-  for (const auto &v_ws : futures) {
-    const Vertex &v = v_ws.first;
-    for (const Vertex &w : v_ws.second) {
-      rels.insert({v, w});
-    }
-  }
-  return rels;
-}
-
 // Helper class for finding connected convex subcircuits.
+//
+// Subcircuits are numbered in order of creation. When two of them are merged,
+// the union gets a new number.
 class SubcircuitFinder {
  public:
-  SubcircuitFinder(Circuit *circ /*const*/)
-      : circ_(circ), order_relations_(order_relations(circ)) {}
-  std::vector<VertexSet> find_subcircuits(
-      std::function<bool(Op_ptr)> criterion) {
-    // Find a maximal partition of the vertices satisfying the criterion into
-    // connected convex subcircuits. We use a greedy algorithm, beginning with
-    // the trivial partition into singletons, and then repeatedly looking for a
-    // pair that we can merge.
-    std::vector<subcircuit_info_t> subcircuit_infos;
-    // Form a trivial partition, one node per subcircuit:
-    BGL_FORALL_VERTICES(v, circ_->dag, DAG) {
-      if (criterion(circ_->get_Op_ptr_from_Vertex(v))) {
-        VertexVec preds = circ_->get_predecessors(v);
-        VertexVec succs = circ_->get_successors(v);
-        subcircuit_infos.push_back(
-            {{v}, {preds.begin(), preds.end()}, {succs.begin(), succs.end()}});
+  // Begins with one subcircuit for each vertex that satisfies the criterion.
+  // The vertices of the circuit must be indexed.
+  SubcircuitFinder(
+      const Circuit &circ, const std::function<bool(Op_ptr)> &criterion)
+      : circ_(circ),
+        index_(boost::get(boost::vertex_index, circ.dag)),
+        columns_(circ.n_vertices()),
+        futures_(circ.n_vertices()),
+        labels_(circ.n_vertices()) {
+    std::size_t n_columns = 0;
+    BGL_FORALL_VERTICES(v, circ.dag, DAG) {
+      if (!criterion(circ.get_Op_ptr_from_Vertex(v))) continue;
+      const VertexSet preds = get_predecessors(v);
+      for (const Vertex &w : preds) {
+        std::optional<std::size_t> &column = columns_[index_[w]];
+        if (!column && !circ.detect_boundary_Op(w)) column = n_columns++;
+      }
+      labels_[index_[v]] = add_subcircuit({preds, get_successors(v)});
+      verts_.push_back(v);
+    }
+    // The order of the vertices, including the order that classical bits impose
+    // without an edge in the circuit.
+    boost::adjacency_list<> order(circ.n_vertices());
+    BGL_FORALL_VERTICES(v, circ.dag, DAG) {
+      for (const Vertex &w : get_successors(v)) {
+        boost::add_edge(index_[v], index_[w], order);
       }
     }
-    while (true) {
-      // If possible, find a mergeable pair of subcircuits and merge them.
-      std::optional<std::pair<std::size_t, std::size_t>> indices =
-          find_mergeable_pair(subcircuit_infos);
-      if (!indices.has_value()) {
-        break;
-      } else {
-        std::size_t i0 = indices->first;
-        std::size_t i1 = indices->second;
-        TKET_ASSERT(i0 < i1);
-        subcircuit_info_t subcircuit_info0 = subcircuit_infos[i0];
-        subcircuit_info_t subcircuit_info1 = subcircuit_infos[i1];
-        // Must erase in this order, since i0 < i1:
-        subcircuit_infos.erase(subcircuit_infos.begin() + i1);
-        subcircuit_infos.erase(subcircuit_infos.begin() + i0);
-        subcircuit_infos.push_back(
-            convex_union(subcircuit_info0, subcircuit_info1));
+    std::vector<std::size_t> indices;  // in reverse topological order
+    boost::topological_sort(order, std::back_inserter(indices));
+    for (std::size_t i : indices) {
+      boost::dynamic_bitset<> future(n_columns);
+      if (columns_[i]) future.set(*columns_[i]);
+      BGL_FORALL_ADJ(i, j, order, boost::adjacency_list<>) {
+        future |= futures_[j];
+      }
+      futures_[i] = std::move(future);
+    }
+  }
+
+  // Find a maximal partition of the vertices satisfying the criterion into
+  // connected convex subcircuits. We use a greedy algorithm, beginning with the
+  // trivial partition into singletons, and then repeatedly merging the first
+  // pair (i, j), in lexicographic order, that we can merge.
+  std::vector<VertexSet> find_subcircuits() {
+    // Whether a pair can be merged does not depend on the other subcircuits, so
+    // no pair needs to be tested twice.
+    for (std::size_t i = 0; i < boundaries_.size(); i++) {
+      if (merged_into_[i] != i) continue;
+      std::optional<std::size_t> j =
+          find_mergeable(i, i + 1, boundaries_.size());
+      if (!j) continue;
+      std::size_t k = merge(i, *j);
+      // The only new pairs before (i + 1, _) are those with the union.
+      while ((j = find_mergeable(k, 0, i))) {
+        k = merge(*j, k);
       }
     }
-    std::vector<VertexSet> subcircuits;
-    for (const subcircuit_info_t &subcircuit_info : subcircuit_infos) {
-      subcircuits.push_back(subcircuit_info.verts);
+    std::vector<VertexSet> sets(boundaries_.size());
+    for (const Vertex &v : verts_) {
+      sets[find(*labels_[index_[v]])].insert(v);
     }
-    return subcircuits;
+    std::erase_if(sets, [](const VertexSet &set) { return set.empty(); });
+    return sets;
   }
 
  private:
-  // Test whether the union of two disjoint connected convex subcircuits is
-  // convex.
-  bool union_is_convex(
-      const subcircuit_info_t &subcircuit_info0,
-      const subcircuit_info_t &subcircuit_info1) {
-    const VertexSet &preds0 = subcircuit_info0.preds;
-    const VertexSet &succs0 = subcircuit_info0.succs;
-    const VertexSet &preds1 = subcircuit_info1.preds;
-    const VertexSet &succs1 = subcircuit_info1.succs;
-    for (const Vertex &v0 : succs0) {
-      for (const Vertex &v1 : preds1) {
-        if (order_relations_.contains({v0, v1})) {
-          return false;
-        }
-      }
+  struct Boundary {
+    VertexSet preds;  // all predecessors of vertices in the subcircuit that are
+                      // not themselves in it
+    VertexSet succs;  // all successors of vertices in the subcircuit that are
+                      // not themselves in it
+  };
+
+  // All vertices that must come directly after v. If v reads a bit, this
+  // includes the next vertex that overwrites it.
+  VertexSet get_successors(const Vertex &v) const {
+    const VertexVec succs = circ_.get_successors(v);
+    VertexSet result(succs.begin(), succs.end());
+    for (const Edge &e : circ_.get_in_edges_of_type(v, EdgeType::Boolean)) {
+      result.insert(circ_.target(circ_.get_linear_edge(e)));
     }
-    for (const Vertex &v1 : succs1) {
-      for (const Vertex &v0 : preds0) {
-        if (order_relations_.contains({v1, v0})) {
-          return false;
-        }
-      }
-    }
-    return true;
+    result.erase(v);  // v may overwrite a bit that it reads
+    return result;
   }
 
-  // Given a vector of disjoint connected convex subcircuits, look for a pair
-  // whose union is connected and convex, and return the indices of such a pair
-  // if it exists.
-  std::optional<std::pair<std::size_t, std::size_t>> find_mergeable_pair(
-      const std::vector<subcircuit_info_t> &subcircuit_infos) {
-    std::size_t n_subcircuits = subcircuit_infos.size();
-    for (std::size_t i0 = 0; i0 < n_subcircuits; i0++) {
-      for (std::size_t i1 = i0 + 1; i1 < n_subcircuits; i1++) {
-        const subcircuit_info_t &subcircuit_info0 = subcircuit_infos[i0];
-        const subcircuit_info_t &subcircuit_info1 = subcircuit_infos[i1];
-        if (union_is_connected(subcircuit_info0, subcircuit_info1) &&
-            union_is_convex(subcircuit_info0, subcircuit_info1)) {
-          return std::pair<std::size_t, std::size_t>{i0, i1};
+  // All vertices that must come directly before v. If v overwrites a bit, this
+  // includes the vertices that read it.
+  VertexSet get_predecessors(const Vertex &v) const {
+    const VertexVec preds = circ_.get_predecessors(v);
+    VertexSet result(preds.begin(), preds.end());
+    for (const Edge &e : circ_.get_in_edges_of_type(v, EdgeType::Classical)) {
+      for (const Edge &read : circ_.get_nth_b_out_bundle(
+               circ_.source(e), circ_.get_source_port(e))) {
+        result.insert(circ_.target(read));
+      }
+    }
+    result.erase(v);
+    return result;
+  }
+
+  std::size_t add_subcircuit(Boundary &&boundary) {
+    const std::size_t i = boundaries_.size();
+    boundaries_.push_back(std::move(boundary));
+    merged_into_.push_back(i);
+    return i;
+  }
+
+  // The current subcircuit that contains the original subcircuit i.
+  std::size_t find(std::size_t i) {
+    while (merged_into_[i] != i) {
+      merged_into_[i] = merged_into_[merged_into_[i]];
+      i = merged_into_[i];
+    }
+    return i;
+  }
+
+  // Whether there is a path (possibly empty) from any of vs to any of ws. The
+  // latter must be predecessors of subcircuits.
+  bool path_exists(const VertexSet &vs, const VertexSet &ws) const {
+    return std::any_of(vs.begin(), vs.end(), [&](const Vertex &v) {
+      const boost::dynamic_bitset<> &future = futures_[index_[v]];
+      return std::any_of(ws.begin(), ws.end(), [&](const Vertex &w) {
+        const std::optional<std::size_t> &column = columns_[index_[w]];
+        return column && future[*column];
+      });
+    });
+  }
+
+  // Test whether the union of two subcircuits is convex.
+  bool union_is_convex(std::size_t i, std::size_t j) const {
+    return !path_exists(boundaries_[i].succs, boundaries_[j].preds) &&
+           !path_exists(boundaries_[j].succs, boundaries_[i].preds);
+  }
+
+  // Find the first subcircuit j, with begin <= j < end, whose union with i is
+  // connected and convex.
+  std::optional<std::size_t> find_mergeable(
+      std::size_t i, std::size_t begin, std::size_t end) {
+    std::set<std::size_t> neighbours;
+    for (const VertexSet *side :
+         {&boundaries_[i].preds, &boundaries_[i].succs}) {
+      for (const Vertex &v : *side) {
+        if (const std::optional<std::size_t> &label = labels_[index_[v]]) {
+          const std::size_t j = find(*label);
+          if (j >= begin && j < end) neighbours.insert(j);
         }
       }
+    }
+    for (std::size_t j : neighbours) {
+      if (union_is_convex(i, j)) return j;
     }
     return std::nullopt;
   }
-  const Circuit *circ_;
-  std::set<std::pair<Vertex, Vertex>> order_relations_;
+
+  // Merge two subcircuits and return the number of the union.
+  std::size_t merge(std::size_t i, std::size_t j) {
+    Boundary boundary = std::move(boundaries_[i]);
+    boundary.preds.merge(boundaries_[j].preds);
+    boundary.succs.merge(boundaries_[j].succs);
+    const std::size_t k = add_subcircuit({});
+    merged_into_[i] = merged_into_[j] = k;
+    const auto is_inside = [&](const Vertex &v) {
+      const std::optional<std::size_t> &label = labels_[index_[v]];
+      return label && find(*label) == k;
+    };
+    std::erase_if(boundary.preds, is_inside);
+    std::erase_if(boundary.succs, is_inside);
+    boundaries_[k] = std::move(boundary);
+    return k;
+  }
+
+  const Circuit &circ_;
+  const boost::property_map<DAG, boost::vertex_index_t>::const_type index_;
+  // The number of each vertex that a path can end at: the predecessors of the
+  // original subcircuits, except boundary vertices, which are on no path
+  // between operations. There can be far fewer of them than vertices.
+  std::vector<std::optional<std::size_t>> columns_;
+  // For each vertex, which of the numbered vertices are in its future,
+  // including itself:
+  std::vector<boost::dynamic_bitset<>> futures_;
+  // The vertices that satisfy the criterion:
+  VertexVec verts_;
+  // For each vertex, the original (singleton) subcircuit containing it, if any:
+  std::vector<std::optional<std::size_t>> labels_;
+  // For each subcircuit, itself or a larger one that it has been merged into:
+  std::vector<std::size_t> merged_into_;
+  std::vector<Boundary> boundaries_;
 };
 
 std::vector<VertexSet> Circuit::get_subcircuits(
     std::function<bool(Op_ptr)> criterion) /*const*/ {
   index_vertices();
-  SubcircuitFinder finder(this);
-  return finder.find_subcircuits(criterion);
+  return SubcircuitFinder(*this, criterion).find_subcircuits();
 }
 
-Subcircuit Circuit::make_subcircuit(const VertexSet &verts) const {
-  const std::map<Edge, UnitID> unitmap = edge_unit_map();
+static Subcircuit make_subcircuit_from_units(
+    const Circuit &circ, const VertexSet &verts,
+    const std::map<Edge, UnitID> &unitmap) {
   std::map<UnitID, Edge> out_lookup;
   EdgeSet ins, outs, b_future;
   for (const Vertex &v : verts) {
-    for (const Edge &e : get_in_edges(v)) {
-      if (!verts.contains(source(e))) {
+    for (const Edge &e : circ.get_in_edges(v)) {
+      if (!verts.contains(circ.source(e))) {
         ins.insert(e);
       }
     }
-    for (const Edge &e : get_all_out_edges(v)) {
-      if (!verts.contains(target(e))) {
-        if (get_edgetype(e) == EdgeType::Boolean) {
+    for (const Edge &e : circ.get_all_out_edges(v)) {
+      if (!verts.contains(circ.target(e))) {
+        if (circ.get_edgetype(e) == EdgeType::Boolean) {
           b_future.insert(e);
         } else {
           outs.insert(e);
@@ -252,7 +262,7 @@ Subcircuit Circuit::make_subcircuit(const VertexSet &verts) const {
   std::sort(ins_vec.begin(), ins_vec.end(), compare);
   std::vector<std::optional<Edge>> outs_vec;
   for (const Edge &e : ins_vec) {
-    if (get_edgetype(e) == EdgeType::Boolean) {
+    if (circ.get_edgetype(e) == EdgeType::Boolean) {
       outs_vec.push_back(std::nullopt);
     } else {
       outs_vec.push_back(out_lookup.at(unitmap.at(e)));
@@ -261,6 +271,20 @@ Subcircuit Circuit::make_subcircuit(const VertexSet &verts) const {
   // b_future can go in any order
   EdgeVec b_future_vec{b_future.begin(), b_future.end()};
   return {ins_vec, outs_vec, b_future_vec, verts};
+}
+
+Subcircuit Circuit::make_subcircuit(const VertexSet &verts) const {
+  return make_subcircuit_from_units(*this, verts, edge_unit_map());
+}
+
+std::vector<Subcircuit> Circuit::make_subcircuits(
+    const std::vector<VertexSet> &vertex_sets) const {
+  const std::map<Edge, UnitID> unitmap = edge_unit_map();
+  std::vector<Subcircuit> subcircuits;
+  for (const VertexSet &verts : vertex_sets) {
+    subcircuits.push_back(make_subcircuit_from_units(*this, verts, unitmap));
+  }
+  return subcircuits;
 }
 
 }  // namespace tket

@@ -1577,6 +1577,18 @@ class TKET_EXPORT Circuit {
   Subcircuit make_subcircuit(const VertexSet &verts) const;
 
   /**
+   * Constructs a @ref Subcircuit for each of the given vertex sets.
+   *
+   * This is faster than calling @ref make_subcircuit for each one.
+   *
+   * @param vertex_sets sets of vertices, each connected and convex
+   *
+   * @return corresponding subcircuits
+   */
+  std::vector<Subcircuit> make_subcircuits(
+      const std::vector<VertexSet> &vertex_sets) const;
+
+  /**
    * Get the global phase offset as a multiple of pi (in the range [0,2)).
    *
    * This is not meaningful for circuits with classical interaction.
