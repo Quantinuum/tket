@@ -1647,6 +1647,28 @@ SCENARIO("Test circuit.transpose() method") {
     REQUIRE(transposed == correct_transposed);
     transposed.assert_valid();
   }
+  GIVEN("Multi-qubit parametrised gates") {
+    const std::vector<std::pair<Op_ptr, std::vector<unsigned>>> gates{
+        {get_op_ptr(OpType::CU3, {0.3, 0.4, 0.6}), {0, 1}},
+        {get_op_ptr(OpType::CnRx, 0.3, 2), {0, 1}},
+        {get_op_ptr(OpType::CnRx, 0.3, 3), {0, 1, 2}},
+        {get_op_ptr(OpType::CnRz, 0.3, 2), {0, 1}},
+        {get_op_ptr(OpType::CnRz, 0.3, 3), {0, 1, 2}},
+        {get_op_ptr(OpType::PhaseGadget, 0.3, 2), {0, 1}},
+        {get_op_ptr(OpType::PhaseGadget, 0.3, 3), {0, 1, 2}}};
+    for (const auto& [op, args] : gates) {
+      INFO(op->get_name() << " on " << args.size() << " qubits");
+      Circuit circ(args.size());
+      circ.add_op<unsigned>(op, args);
+      Circuit transposed = circ.transpose();
+      const Op_ptr op_t = transposed.get_commands()[0].get_op_ptr();
+      REQUIRE(op_t->get_type() == op->get_type());
+      REQUIRE(op_t->n_qubits() == args.size());
+      const Eigen::MatrixXcd u = tket_sim::get_unitary(circ);
+      const Eigen::MatrixXcd u_t = tket_sim::get_unitary(transposed);
+      REQUIRE(u_t.isApprox(u.transpose(), ERR_EPS));
+    }
+  }
 }
 
 SCENARIO("Test circuit.dagger() method") {
