@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+Fixes:
+
+- Fix `Circuit.transpose()` and `Op.transpose` for `CU3`, `CnRx`, `CnRz` and
+  `PhaseGadget`, which returned gates on the wrong number of qubits.
+
 ## 2.18.6 (December 2026)
 
 Fixes:

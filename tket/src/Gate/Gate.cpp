@@ -220,13 +220,10 @@ Op_ptr Gate::transpose() const {
     case OpType::SXdg:
     case OpType::CRz:
     case OpType::CRx:
-    case OpType::CnRz:
-    case OpType::CnRx:
     case OpType::CU1:
     case OpType::U1:
     case OpType::Rz:
     case OpType::Rx:
-    case OpType::PhaseGadget:
     case OpType::XXPhase:
     case OpType::YYPhase:
     case OpType::ZZPhase:
@@ -235,6 +232,11 @@ Op_ptr Gate::transpose() const {
     case OpType::ESWAP:
     case OpType::FSim: {
       return get_op_ptr(optype, params_);
+    }
+    case OpType::CnRz:
+    case OpType::CnRx:
+    case OpType::PhaseGadget: {
+      return get_op_ptr(optype, params_, n_qubits_);
     }
     case OpType::Y: {
       return get_op_ptr(OpType::U3, {3, 0.5, 0.5});
@@ -263,7 +265,7 @@ Op_ptr Gate::transpose() const {
     case OpType::CU3: {
       // U3(a,b,c).transpose() == U3(-a,c,b)
       return get_op_ptr(
-          OpType::U3, {minus_times(params_[0]), params_[2], params_[1]});
+          optype, {minus_times(params_[0]), params_[2], params_[1]});
     }
     case OpType::TK1: {
       // TK1(a,b,c).transpose() == TK1(c,b,a)
