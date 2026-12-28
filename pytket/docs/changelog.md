@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Fixes:
+
+- Fix an infinite loop in `CliffordSimp`.
+
 ## 2.18.6 (December 2026)
 
 Fixes:

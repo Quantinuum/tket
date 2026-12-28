@@ -965,5 +965,29 @@ SCENARIO("Test clifford_simp with TK2 swaps") {
   REQUIRE(circ.n_gates() == 0);
 }
 
+SCENARIO("Test clifford_simp terminates when substitutions change the depth") {
+  Circuit circ(6);
+  circ.add_op<unsigned>(OpType::CX, {4, 0});
+  circ.add_op<unsigned>(OpType::H, {4});
+  circ.add_op<unsigned>(OpType::CX, {2, 0});
+  circ.add_op<unsigned>(OpType::CX, {4, 3});
+  circ.add_op<unsigned>(OpType::CX, {3, 1});
+  circ.add_op<unsigned>(OpType::CX, {2, 1});
+  circ.add_op<unsigned>(OpType::CX, {1, 0});
+  circ.add_op<unsigned>(OpType::S, {1});
+  circ.add_op<unsigned>(OpType::CX, {1, 0});
+  circ.add_op<unsigned>(OpType::CX, {2, 1});
+  circ.add_op<unsigned>(OpType::CX, {2, 0});
+  circ.add_op<unsigned>(OpType::CX, {3, 1});
+  circ.add_op<unsigned>(OpType::CX, {0, 4});
+  circ.add_op<unsigned>(OpType::CX, {5, 3});
+  circ.add_op<unsigned>(OpType::CX, {4, 0});
+  circ.add_op<unsigned>(OpType::CX, {5, 1});
+  circ.add_op<unsigned>(OpType::CX, {1, 3});
+  Circuit simplified(circ);
+  REQUIRE(Transforms::clifford_simp().apply(simplified));
+  REQUIRE(test_unitary_comparison(circ, simplified, true));
+}
+
 }  // namespace test_Clifford
 }  // namespace tket

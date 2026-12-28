@@ -14,6 +14,8 @@
 
 #include "tket/Transformations/CliffordReductionPass.hpp"
 
+#include <algorithm>
+
 #include "tket/Circuit/CircUtils.hpp"
 #include "tket/Circuit/DAGDefs.hpp"
 #include "tket/PauliGraph/ConjugatePauliFunctions.hpp"
@@ -661,6 +663,12 @@ bool CliffordReductionPass::reduce_circuit(Circuit &circ, bool allow_swaps) {
   // Process all 2qb Clifford vertices.
   for (const Slice &sl : slices) {
     for (const Vertex &v : sl) {
+      // Substitutions may have moved predecessors of `v` to the current depth.
+      // Depths must be strictly increasing along wires.
+      for (const Vertex &pred : circ.get_predecessors(v)) {
+        context.current_depth =
+            std::max(context.current_depth, context.v_to_depth.at(pred) + 1);
+      }
       context.v_to_depth.insert({v, context.current_depth});
       Op_ptr op = circ.get_Op_ptr_from_Vertex(v);
       if (!op->get_desc().is_gate()) continue;
