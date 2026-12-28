@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+Features:
+
+- `CliffordResynthesis` with the default resynthesis now also tries greedy Pauli
+  synthesis for each Clifford subcircuit with up to 64 qubits. It uses the
+  results if this gives a circuit with fewer two-qubit gates that has neither
+  more gates nor a higher depth.
+- `CliffordResynthesis` is much faster, in particular for circuits with many
+  Clifford subcircuits.
+
+Fixes:
+
+- Fix an infinite loop in `CliffordSimp`.
+- Fix invalid circuits from `CliffordResynthesis` when a bit is read by a
+  conditional gate and overwritten later.
+
 ## 2.18.6 (December 2026)
 
 Fixes:
